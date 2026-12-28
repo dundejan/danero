@@ -13,6 +13,7 @@ import {
 } from '@/lib/failed-imports';
 import { plural } from '@/lib/format';
 import { importFile, type ImportSummary } from '@/lib/import-service';
+import { errorText } from '@/lib/log';
 
 /**
  * Akce provozovatele nad nepřečteným výpisem: doimportovat, uzavřít jako
@@ -104,12 +105,15 @@ export function formatRetryResult(
 
 /**
  * Chyba nástroje na jeden řádek, i s příčinou. Celý objekt se nevypisuje:
- * chyba databáze v sobě nese parametry dotazu, tedy i obsah cizího výpisu.
+ * chyba databáze v sobě nese parametry dotazu, tedy i obsah cizího výpisu —
+ * `errorText` je z hlášky uřízne.
  */
 export function formatToolError(error: unknown): string {
-  if (!(error instanceof Error)) return quoted(String(error), 500);
-  const cause = error.cause instanceof Error ? ` (příčina: ${quoted(error.cause.message, 500)})` : '';
-  return `${quoted(error.message, 500)}${cause}`;
+  const cause =
+    error instanceof Error && error.cause instanceof Error
+      ? ` (příčina: ${quoted(errorText(error.cause), 500)})`
+      : '';
+  return `${quoted(errorText(error), 500)}${cause}`;
 }
 
 export type RetryResult =

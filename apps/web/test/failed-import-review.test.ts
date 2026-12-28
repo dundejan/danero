@@ -2,6 +2,7 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { and, eq } from 'drizzle-orm';
+import { DrizzleQueryError } from 'drizzle-orm/errors';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPgliteDb, type Db } from '@/db';
 import { auditLog, failedImports, importBatches, user } from '@/db/schema';
@@ -466,6 +467,21 @@ describe('výpis případů pro provozovatele (bezpečnostní revize 15. 10. 202
       // uvozovky zůstávají jen naše, vždy v páru
       expect(text.replace(/«[^«»]*»/gu, '')).not.toMatch(/[«»]|ignoruj/u);
     }
+  });
+
+  it('chyba databáze neprozradí parametry dotazu', () => {
+    const query = new DrizzleQueryError(
+      'insert into "failed_imports" values ($1)',
+      ['obsah-ciziho-vypisu'],
+      new Error('connection terminated'),
+    );
+    const text = formatToolError(new Error('import spadl', { cause: query }));
+    expect(text).toContain('import spadl');
+    for (const output of [text, formatToolError(query)]) {
+      expect(output).toContain('insert into');
+      expect(output).not.toMatch(/obsah-ciziho-vypisu|params:/u);
+    }
+    expect(formatToolError(query)).toContain('connection terminated');
   });
 
   it('skript nic cizího netiskne mimo očištění', () => {
