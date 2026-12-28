@@ -17,8 +17,8 @@
   "dependencies": {
     "@danero/shared": "workspace:*",
     "exceljs": "^4.4.0",
-    "fast-xml-parser": "^5.12.0",
-    "jszip": "^3.10.1"
+    "fast-xml-parser": "^5.12.2",
+    "jszip": "^3.10.2"
   },
   "devDependencies": {
     "@danero/engine": "workspace:*",
