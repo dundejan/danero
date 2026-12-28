@@ -182,7 +182,7 @@ export function sniffTrading212Csv(text: string): boolean {
  * Parser CSV exportu Trading212 (History → Export, kategorie Orders/Dividends/
  * Transactions/Interest). Mapuje výhradně podle NÁZVŮ sloupců — T212 mění jejich
  * sadu i pořadí podle zvolených kategorií. Datum vypořádání export neobsahuje,
- * engine ho dopočítá (T+1 US od 28. 5. 2024 a CA od 27. 5. 2024, jinak T+2).
+ * engine ho dopočítá (T+1 pro USA a Kanadu od 5/2024 a pro Evropu od 11. 10. 2027, jinak T+2; R-01a).
  */
 /**
  * Věta k nerozhodnutelnému počtu kusů (B-3-12) — jedna definice pro obchody

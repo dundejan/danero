@@ -489,7 +489,7 @@ describe('R-09a/R-09b: limity § 38g po letech (zák. č. 180/2026 Sb.)', () => 
  * R-08f: od ZO 2027 se paušalista v 1. pásmu může přihlásit k přirážce
  * 1 400 Kč měsíčně, která ho zprošťuje evidence tržeb (§ 2b, § 38lk odst. 7
  * písm. a) a odst. 8 ZDP ve znění zák. č. 180/2026 Sb.). Věta o zálohách
- * uváděla jen 9 662 Kč a 100 Kč — částky, které takový poplatník neplatí
+ * uváděla jen 9 661 Kč a 100 Kč — částky, které takový poplatník neplatí
  * (nález L3-02 revize 5). Doplatek se přitom nemění: o přirážku roste daň
  * v přiznání (§ 16ab odst. 4) i zaplacené zálohy na daň.
  */
@@ -506,10 +506,10 @@ describe('R-08f: přirážka k paušální záloze od ZO 2027', () => {
     const message = plain(warning.message);
 
     // základní částky 1. pásma zůstávají
-    expect(message).toContain('100 Kč měsíčně z paušální zálohy 9 662 Kč, 1. pásmo');
+    expect(message).toContain('100 Kč měsíčně z paušální zálohy 9 661 Kč, 1. pásmo');
     // dovětek: přirážka, záloha s ní a její daňová složka
     expect(message).toContain('přirážce 1 400 Kč měsíčně');
-    expect(message).toContain('11 062 Kč');
+    expect(message).toContain('11 061 Kč');
     expect(message).toContain('1 500 Kč');
     // a hlavně: doplatek je stejný, ať přirážku platí, nebo ne
     expect(message).toContain('doplatek se tím nemění');
@@ -521,7 +521,7 @@ describe('R-08f: přirážka k paušální záloze od ZO 2027', () => {
     expect(impact.taxCzk.toString()).toBe('12000');
     expect(impact.advancesCreditCzk.toString()).toBe('1200');
     expect(impact.additionalTaxCzk.toString()).toBe('10800');
-    expect(impact.monthlyAdvanceCzk!.toString()).toBe('9662');
+    expect(impact.monthlyAdvanceCzk!.toString()).toBe('9661');
   });
 
   it('za rok 2026 a starší o přirážce nepadne ani slovo', () => {
@@ -533,7 +533,7 @@ describe('R-08f: přirážka k paušální záloze od ZO 2027', () => {
 
   it('registr: přirážka 1 400 Kč je jen u roku 2027', () => {
     expect(registryConfig(2027).flatTaxAdvance).toEqual({
-      monthlyTotalCzk: '9662',
+      monthlyTotalCzk: '9661',
       monthlyTaxCzk: '100',
       monthlySurchargeCzk: '1400',
     });

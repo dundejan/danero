@@ -450,6 +450,26 @@ describe('R-05 párování a dílčí základ § 10', () => {
     expect(inferSettlementDate('2024-06-03', 'BTC', 'CRYPTO')).toBe('2024-06-03');
   });
 
+  it('R-01a: Evropa se vypořádává T+1 u obchodů od 11. 10. 2027, do té doby T+2', () => {
+    // Nařízení (EU) 2025/2075; Velká Británie a Švýcarsko k témuž dni. Pátek 8. 10.
+    // (T+2) a pondělí 11. 10. (T+1) se proto vypořádají ve stejné úterý.
+    const european = [
+      'DE0007164600', 'IE00B4L5Y983', 'CZ0008019106', 'FR0000120271', 'NO0010063308',
+      'GB0002374006', 'CH0038863350', 'JE00B1VS3770',
+    ];
+    for (const isin of european) {
+      expect(inferSettlementDate('2027-10-08', isin, 'STOCK'), isin).toBe('2027-10-12');
+      expect(inferSettlementDate('2027-10-11', isin, 'STOCK'), isin).toBe('2027-10-12');
+    }
+    // trhy mimo Evropu a Severní Ameriku zůstávají na T+2
+    expect(inferSettlementDate('2027-10-11', 'JP3633400001', 'STOCK')).toBe('2027-10-13');
+  });
+
+  it('R-01a, R-05a: prodej evropského titulu 30. 12. 2027 je příjmem roku 2027', () => {
+    // s T+2 by se vypořádal až v lednu a příjem by spadl do dalšího roku
+    expect(inferSettlementDate('2027-12-30', 'FR0000120271', 'STOCK')).toBe('2027-12-31');
+  });
+
   it('R-01a: dopočet vypořádání přeskakuje i burzovní svátky (velikonoční nákup IE ETF)', () => {
     // obchod ve středu 13. 4. 2022; Velký pátek 15. 4. a Velikonoční pondělí
     // 18. 4. Euronext Dublin neobchoduje → T+2 padá až na úterý 19. 4.

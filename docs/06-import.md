@@ -30,8 +30,8 @@
   světový čas, UTC; pravidlo R-05d v `docs/02`). Dividenda, úrok nebo obchod
   s kryptem z poslední hodiny roku UTC, kdy je v Česku už 1. 1., dostane při
   importu varování — rok se jim nemění. Datum vypořádání engine dopočítává
-  (T+1 US od 28. 5. 2024 a Kanada od 27. 5. 2024, jinak T+2, pracovní dny bez
-  svátků), pokud ho export neuvádí.
+  (T+1 US od 28. 5. 2024, Kanada od 27. 5. 2024 a Evropa od 11. 10. 2027, jinak
+  T+2, pracovní dny bez svátků), pokud ho export neuvádí.
 
 ## Číselník instrumentů a automaticky doplňovaný ISIN
 

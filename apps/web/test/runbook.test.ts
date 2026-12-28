@@ -3,6 +3,7 @@ import { LAST_VERIFIED_RATE_YEAR, TAX_YEAR_CONFIGS } from '@danero/engine';
 import { EPO_SUPPORTED_YEARS } from '@/lib/epo';
 import {
   configForYear,
+  ESTIMATED_RATES_AS_OF,
   isConfiguredTaxYear,
   isRateVerified,
   LAST_CONFIGURED_TAX_YEAR,
@@ -51,6 +52,38 @@ describe('runbook: tabulka jednotných kurzů nesmí vyexpirovat', () => {
       UNIFIED_RATES[LAST_VERIFIED_RATE_YEAR],
       `rok ${LAST_VERIFIED_RATE_YEAR} je označen za ověřený, ale kurzy pro něj chybí`,
     ).toBeDefined();
+  });
+
+  /**
+   * Orientační kurz se přepočítává třikrát: v říjnu, v listopadu a koncem
+   * prosince. Pojistky výš hlídají jen to, že nějaký kurz existuje, takže se
+   * listopadový přepočet 2026 neudělal a nikdo si toho nevšiml — dolar byl mezitím
+   * o 1,7 % vedle. Na každý přepočet je dva týdny čas, na prosincový do 1. 1.
+   */
+  const recalculatedSince = (day: string): string => {
+    const y = Number(day.slice(0, 4));
+    if (day >= `${y}-11-15`) return `${y}-11-01`;
+    if (day >= `${y}-10-15`) return `${y}-10-01`;
+    return `${y - 1}-12-15`;
+  };
+
+  it('termíny přepočtu: od 15. 10., od 15. 11. a od 1. 1.', () => {
+    expect(recalculatedSince('2027-01-01')).toBe('2026-12-15');
+    expect(recalculatedSince('2027-10-14')).toBe('2026-12-15');
+    expect(recalculatedSince('2027-10-15')).toBe('2027-10-01');
+    expect(recalculatedSince('2027-11-15')).toBe('2027-11-01');
+    expect(recalculatedSince('2027-12-31')).toBe('2027-11-01');
+  });
+
+  it('orientační kurz je přepočtený podle posledního termínu', () => {
+    const due = recalculatedSince(now.toISOString().slice(0, 10));
+    expect(
+      ESTIMATED_RATES_AS_OF >= due,
+      `Orientační kurzy jsou z ${ESTIMATED_RATES_AS_OF}, od ${due} se měly přepočítat. Postup ` +
+        'je v docs/02, Roční údržba: průměr kurzů ČNB ke koncům měsíců do ' +
+        'apps/web/lib/tax-config.ts, tytéž kurzy do test/report-rates.test.ts a nové datum ' +
+        'do ESTIMATED_RATES_AS_OF.',
+    ).toBe(true);
   });
 });
 
@@ -168,6 +201,7 @@ describe('runbook: jeden seznam kroků přelomu roku', () => {
     'UNIFIED_RATE_SOURCES',
     'HOLIDAY_CALENDAR_LAST_YEAR',
     'EPO_SUPPORTED_YEARS',
+    'ESTIMATED_RATES_AS_OF',
   ];
 
   const section = async (file: string, heading: string): Promise<string> => {

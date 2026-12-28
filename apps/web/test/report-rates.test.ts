@@ -9,6 +9,7 @@ import { ReportView } from '@/components/views/report-view';
 import { dateLabel, msLabel, toMs } from '@/components/charts';
 import { engineInputForUser, type ProfileRow } from '@/lib/portfolio';
 import {
+  ESTIMATED_RATES_AS_OF,
   FIRST_UNIFIED_RATE_YEAR,
   isRateVerified,
   UNIFIED_RATES,
@@ -176,22 +177,23 @@ describe('věta o orientačním kurzu jen tam, kde orientační kurz vstupuje do
 });
 
 /**
- * Kurzy ČNB k poslední kotaci každého měsíce leden–září 2026 (30. 1., 27. 2.,
- * 31. 3., 30. 4., 29. 5., 30. 6., 31. 7., 31. 8., 30. 9.), tak jak je ČNB
- * kotuje — za `unit` jednotek měny. Veřejný roční kurzovní lístek ČNB.
+ * Kurzy ČNB k poslední kotaci každého měsíce roku 2026 (30. 1., 27. 2., 31. 3.,
+ * 30. 4., 29. 5., 30. 6., 31. 7., 31. 8., 30. 9., 30. 10., 30. 11.; za prosinec
+ * poslední vyhlášený kurz z 23. 12.), tak jak je ČNB kotuje — za `unit` jednotek
+ * měny. Veřejný roční kurzovní lístek ČNB.
  */
 const CNB_MONTH_ENDS_2026: Record<string, { unit: number; rates: string[] }> = {
-  USD: { unit: 1, rates: ['20.413', '20.541', '21.333', '20.813', '20.851', '21.287', '21.076', '20.800', '21.522'] },
-  EUR: { unit: 1, rates: ['24.330', '24.245', '24.515', '24.360', '24.285', '24.260', '24.210', '24.125', '24.440'] },
-  GBP: { unit: 1, rates: ['28.093', '27.667', '28.232', '28.116', '28.000', '28.153', '28.286', '28.171', '28.596'] },
-  PLN: { unit: 1, rates: ['5.783', '5.739', '5.712', '5.719', '5.744', '5.647', '5.613', '5.575', '5.593'] },
-  CHF: { unit: 1, rates: ['26.572', '26.631', '26.666', '26.519', '26.667', '26.302', '26.015', '25.732', '25.790'] },
-  AUD: { unit: 1, rates: ['14.318', '14.592', '14.670', '14.881', '14.958', '14.662', '14.791', '14.900', '15.000'] },
-  CAD: { unit: 1, rates: ['15.091', '15.025', '15.311', '15.229', '15.107', '14.954', '15.012', '14.981', '15.172'] },
-  JPY: { unit: 100, rates: ['13.251', '13.164', '13.372', '13.307', '13.092', '13.106', '13.152', '13.024', '13.707'] },
-  NOK: { unit: 1, rates: ['2.137', '2.163', '2.186', '2.232', '2.254', '2.145', '2.212', '2.226', '2.242'] },
-  SEK: { unit: 1, rates: ['2.313', '2.273', '2.237', '2.245', '2.254', '2.187', '2.203', '2.171', '2.157'] },
-  DKK: { unit: 1, rates: ['3.258', '3.245', '3.280', '3.260', '3.250', '3.246', '3.239', '3.227', '3.269'] },
+  USD: { unit: 1, rates: ['20.413', '20.541', '21.333', '20.813', '20.851', '21.287', '21.076', '20.800', '21.522', '21.814', '22.404', '22.915'] },
+  EUR: { unit: 1, rates: ['24.330', '24.245', '24.515', '24.360', '24.285', '24.260', '24.210', '24.125', '24.440', '24.360', '24.410', '24.470'] },
+  GBP: { unit: 1, rates: ['28.093', '27.667', '28.232', '28.116', '28.000', '28.153', '28.286', '28.171', '28.596', '29.229', '29.229', '29.238'] },
+  PLN: { unit: 1, rates: ['5.783', '5.739', '5.712', '5.719', '5.744', '5.647', '5.613', '5.575', '5.593', '5.530', '5.454', '5.522'] },
+  CHF: { unit: 1, rates: ['26.572', '26.631', '26.666', '26.519', '26.667', '26.302', '26.015', '25.732', '25.790', '26.495', '26.673', '26.459'] },
+  AUD: { unit: 1, rates: ['14.318', '14.592', '14.670', '14.881', '14.958', '14.662', '14.791', '14.900', '15.000', '15.323', '14.807', '14.886'] },
+  CAD: { unit: 1, rates: ['15.091', '15.025', '15.311', '15.229', '15.107', '14.954', '15.012', '14.981', '15.172', '15.611', '15.693', '15.936'] },
+  JPY: { unit: 100, rates: ['13.251', '13.164', '13.372', '13.307', '13.092', '13.106', '13.152', '13.024', '13.707', '13.875', '14.035', '14.164'] },
+  NOK: { unit: 1, rates: ['2.137', '2.163', '2.186', '2.232', '2.254', '2.145', '2.212', '2.226', '2.242', '2.363', '2.278', '2.302'] },
+  SEK: { unit: 1, rates: ['2.313', '2.273', '2.237', '2.245', '2.254', '2.187', '2.203', '2.171', '2.157', '2.218', '2.173', '2.180'] },
+  DKK: { unit: 1, rates: ['3.258', '3.245', '3.280', '3.260', '3.250', '3.246', '3.239', '3.227', '3.269', '3.259', '3.266', '3.273'] },
 };
 
 /** Dividenda v dolarech z ledna 2027 — první transakce, kterou nový rok potká. */
@@ -209,7 +211,7 @@ const TXS_2027: Transaction[] = parseTransactions([
 
 describe('orientační kurzy běžného a příštího roku (R-06a)', () => {
   it.skipIf(isRateVerified(2026))(
-    'odhad 2026 je průměr kurzů ČNB ke koncům měsíců leden–září (L3-05)',
+    'odhad 2026 je průměr kurzů ČNB ke koncům všech dvanácti měsíců (L3-05)',
     () => {
       // metoda, kterou jednotný kurz počítá GFŘ (§ 38 odst. 1 ZDP) — nad lístkem
       // ČNB za rok 2025 dává vyhlášený pokyn D-75 s odchylkou do 0,21 %. Do
@@ -230,6 +232,20 @@ describe('orientační kurzy běžného a příštího roku (R-06a)', () => {
           d(UNIFIED_RATES[2026]![currency]!).toFixed(places),
           `orientační kurz ${currency} 2026`,
         ).toBe(average.toFixed(places));
+      }
+    },
+  );
+
+  // po říjnové údržbě 2027 odhad přejde na průměr měsíčních konců roku 2027
+  it.skipIf(ESTIMATED_RATES_AS_OF >= '2027-10-01')(
+    'odhad 2027 je poslední známý kurz ČNB, ne průměr roku 2026 (R-06a)',
+    () => {
+      for (const [currency, { unit, rates }] of Object.entries(CNB_MONTH_ENDS_2026)) {
+        const places = unit === 100 ? 4 : 2;
+        expect(
+          d(UNIFIED_RATES[2027]![currency]!).toFixed(places),
+          `orientační kurz ${currency} 2027`,
+        ).toBe(d(rates.at(-1)!).div(unit).toFixed(places));
       }
     },
   );

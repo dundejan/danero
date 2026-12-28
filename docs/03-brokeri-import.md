@@ -12,7 +12,7 @@ Typy kanonických transakcí (úplný výčet polí je v `packages/shared/src/mo
 
 | Typ | Poznámka |
 |---|---|
-| `BUY` / `SELL` | množství, cena/ks, měna, poplatek, datum obchodu + volitelné **datum vypořádání** (klíčové pro časový test — když ho broker neuvádí, dopočítá ho engine: T+1 US od 28. 5. 2024 a Kanada od 27. 5. 2024, jinak T+2 v obchodních dnech burzy; krypto a deriváty mají vlastní pravidla). Kurz brokera se neukládá — na koruny se přepočítává jednotným kurzem GFŘ nebo denním kurzem ČNB (R-06 v docs/02). |
+| `BUY` / `SELL` | množství, cena/ks, měna, poplatek, datum obchodu + volitelné **datum vypořádání** (klíčové pro časový test — když ho broker neuvádí, dopočítá ho engine: T+1 US od 28. 5. 2024, Kanada od 27. 5. 2024 a Evropa od 11. 10. 2027, jinak T+2 v obchodních dnech burzy; krypto a deriváty mají vlastní pravidla). Kurz brokera se neukládá — na koruny se přepočítává jednotným kurzem GFŘ nebo denním kurzem ČNB (R-06 v docs/02). |
 | `DIVIDEND` | brutto částka (před zahraniční srážkou, R-07b v docs/02), měna, srážková daň, země zdroje (z ISIN). Kde výpis uvádí jen čistou částku, složí brutto parser — viz Trading212 níže. |
 | `INTEREST` | úroky z hotovosti (§ 8) |
 | `FEE` | samostatné poplatky (konektivita, výpisy…) |

@@ -44,8 +44,8 @@ const tradeFields = {
   currency: Currency,
   fee: FeeSchema.optional(),
   tradeDate: IsoDateSchema,
-  /** Datum vypořádání; pokud chybí, engine dopočte (T+1 US od 28. 5. 2024
-   * a CA od 27. 5. 2024, jinak T+2; krypto T+0). */
+  /** Datum vypořádání; pokud chybí, engine ho dopočte podle trhu a data
+   * obchodu (T+1 nebo T+2, krypto T+0 — docs/02 R-01a). */
   settlementDate: IsoDateSchema.optional(),
   /**
    * R-12f/g: způsob vypořádání derivátu. PREMIUM (opce) = cena je skutečný

@@ -30,7 +30,20 @@ stejně pro písmena t) i u). Praktický dopad na engine: osvobozená tržba se 
 přiznání neuvádí a ztráta z ní se neuplatní (R-02a, R-05d), a hodnotové osvobození
 podle t) nelze „vypnout“, aby vyšla nižší daň.
 
-- **R-01a Okamžik nabytí**: u zaknihovaných CP den zápisu na majetkový účet = **settlement date** (D-59 k § 4/1, bod 1 písm. e). US akcie T+1 (od 5/2024), EU typicky T+2. ⚠️ Část praxe počítá trade date → přepínač `timeTestDateBasis` (default `settlement`), evidujeme obě data.
+- **R-01a Okamžik nabytí**: u zaknihovaných CP den zápisu na majetkový účet = **settlement date** (D-59 k § 4/1, bod 1 písm. e). US a kanadské akcie T+1 (od 5/2024), evropské T+2 a **od 11. 10. 2027 T+1** (viz níž). ⚠️ Část praxe počítá trade date → přepínač `timeTestDateBasis` (default `settlement`), evidujeme obě data.
+
+  **Přechod Evropy na T+1 od 11. 10. 2027.** Nařízení (EU) 2025/2075 mění čl. 5
+  odst. 2 nařízení 909/2014 (CSDR): u obchodů s převoditelnými cennými papíry
+  v obchodních systémech nastane vypořádání „no later than on the first business day
+  after the trading takes place“, použije se **od 11. 10. 2027**. Tentýž den
+  přechází i Velká Británie a Švýcarsko — tam ale zatím nejde o hotový předpis:
+  britské nařízení je k 28. 12. 2026 jen vládní návrh (FCA datum uvádí jako
+  dané), švýcarský přechod stojí na pravidlech burzy SIX. Obojí se **ověří
+  v říjnu 2027** (runbook, krok 3). Engine podle toho dopočítává T+1 obchodům
+  uzavřeným od toho dne u ISIN ze zemí EHP, z Velké Británie, ze Švýcarska
+  a z britských korunních závislostí (`JE`, `GG`, `IM` — jejich ETC a fondy se
+  obchodují v Londýně a na Xetře). U ostatních prefixů zůstává T+2: pravidlo visí
+  na místě obchodu, ne na zemi emitenta, a to z ISIN poznat nejde.
 
   **Burzovní svátky.** Když broker datum vypořádání neuvádí, engine ho dopočte —
   a lhůta T+1/T+2 běží v **obchodních dnech dané burzy**, tedy se přeskakuje
@@ -41,7 +54,7 @@ podle t) nelze „vypnout“, aby vyšla nižší daň.
   `IE` → Euronext Dublin, `CZ` → BCPP, ostatní → TARGET2 (společný vypořádací
   kalendář eurozóny: 1. 1., Velký pátek, Velikonoční pondělí, 1. 5., 25. a 26. 12.). Tabulky se
   zdroji jsou v `packages/engine/src/config/exchangeHolidays.ts`, pokryté roky
-  **2019–2027**; mimo ně se přeskakují jen víkendy (starší nákupy mají časový
+  **2019–2028**; mimo ně se přeskakují jen víkendy (starší nákupy mají časový
   test dávno splněný, takže dopad je nulový).
 
   Poctivě k aproximacím: vypořádací systémy (T2S) bývají otevřené i v den,
@@ -49,8 +62,8 @@ podle t) nelze „vypnout“, aby vyšla nižší daň.
   nabytí = pozdější osvobození, což je bezpečný směr. Datum vypořádání
   z výpisu brokera má vždy přednost před dopočtem.
 
-  Runbook: **každý leden doplnit svátky nového roku** (nové kalendáře burz
-  vycházejí obvykle v listopadu/prosinci) a posunout `HOLIDAY_CALENDAR_LAST_YEAR`.
+  Kdy se svátky doplňují a kontrolují proti vyhlášeným kalendářům burz, říká
+  runbook na konci dokumentu (krok 4).
 - **R-01b Konec lhůty**: den úplatného převodu — konzistentně stejná báze jako nabytí.
 - **R-01c Obchodní majetek**: osvobození neplatí pro CP v obchodním majetku a do 3 let od ukončení samostatné činnosti. OSVČ v paušálu obchodní majetek nemá → CP vždy soukromé. Flag na profilu poplatníka.
 - **R-01d Smlouva o budoucím převodu** uzavřená do 3 let od nabytí ruší osvobození, i když se převod uskuteční po testu. (Jen dokumentace/upozornění, nedetekovatelné z dat.)
@@ -577,8 +590,10 @@ Dvě oddělené roviny:
 
   **Od ZO 2027 má výčet v § 7a odst. 1 písm. b) pátý bod**: zák. č. 360/2025 Sb.
   (novelizační body 17 a 18) do něj s účinností 1. 1. 2027 doplnil **bod 5 —
-  příjmy podle § 6 odst. 4** (příjmy ze závislé činnosti, ze kterých plátce
-  sráží daň zvláštní sazbou — typicky drobná dohoda o provedení práce). Bod 5
+  příjmy podle § 6 odst. 4** (drobné příjmy ze závislé činnosti, typicky malá
+  dohoda o provedení práce). Do konce roku 2026 z nich plátce sráží daň zvláštní
+  sazbou; od 1. 1. 2027 tahle srážka končí (zrušené § 36 odst. 2 písm. m) ZDP)
+  a plátce z nich odvádí zálohu ze samostatného základu. Bod 5
   výčet povolených příjmů jen **rozšiřuje** a stojí vedle bodu 4: úhrn
   50 000 Kč se podle bodu 4 dál počítá jen z příjmů z kapitálového majetku,
   z nájmu a ostatních (§ 8–10) a jeho výše se nemění. Danero příjmy podle § 6
@@ -599,11 +614,10 @@ Dvě oddělené roviny:
   v konfiguraci roku (`flatTaxAdvance`; 2024 = 7 498 Kč, 2025 = 8 716 Kč,
   2026 = 9 162 Kč měsíčně, vždy 1. pásmo — zdroj: Finanční správa, Informace
   k institutu paušální daně; u 2026 po zpětném snížení odvodů OSVČ od 1. 1. 2026,
-  leden–červen se platilo 9 984 Kč a rozdíl je přeplatek; 2027 = 9 662 Kč =
-  100 + 6 074 + 3 488, **dopočteno** z průměrné mzdy 51 663 Kč podle § 38lk —
-  Finanční správa částku k 7. 10. 2026 ještě nezveřejnila, po zveřejnění
-  ověřit; do daně vstupuje jen stokorunová daňová složka, takže případná
-  odchylka pojistného výpočet nezmění). Předpokládá se
+  leden–červen se platilo 9 984 Kč a rozdíl je přeplatek; 2027 = 9 661 Kč =
+  100 + 6 073 + 3 488, zdroj: tisková zpráva FS ze 3. 12. 2026 [Paušální daň 2027:
+  nové zálohy a možnost EET OFF](https://financnisprava.gov.cz/cs/financni-sprava/media-a-verejnost/tiskove-zpravy-gfr/tiskove-zpravy-2026/pausalni-dan-2027-nove-zalohy-a-moznost-eet-off);
+  náš říjnový dopočet z průměrné mzdy byl o korunu výš). Předpokládá se
   **1. pásmo** — profil poplatníka pásmo nenese.
 
   Stejně tak se předpokládá **12 měsíců v paušálním režimu** (12 × daňová složka
@@ -620,7 +634,7 @@ Dvě oddělené roviny:
   činí **1 400 Kč měsíčně** (§ 38lk odst. 8) a zvyšuje **daňovou složku** zálohy
   — § 38lk odst. 7 písm. a): „100 Kč pro první pásmo paušálního režimu; jde-li
   o poplatníka přihlášeného k přirážce, tato záloha se zvyšuje o přirážku“.
-  Takový poplatník tedy v roce 2027 platí 9 662 + 1 400 = **11 062 Kč** měsíčně,
+  Takový poplatník tedy v roce 2027 platí 9 661 + 1 400 = **11 061 Kč** měsíčně,
   z toho na daň **1 500 Kč**. O součin počtu měsíců s přirážkou a přirážky se
   zvyšuje paušální daň (nový § 7a odst. 7; dosavadní odst. 7 a 8 jsou nově 8
   a 9, odst. 5 o zápočtu zůstává) a stejně tak **daň v přiznání**, když daň
@@ -645,7 +659,7 @@ Dvě oddělené roviny:
   zjistit nedá. Varování `FLAT_TAX_BROKEN` proto za rok, jehož konfigurace
   přirážku zná (`flatTaxAdvance.monthlySurchargeCzk`, od 2027), uvádí základní
   částky 1. pásma a **dovětkem říká**, kolik platí poplatník s přirážkou a že
-  doplatek vychází stejně — do 9. 10. 2026 věta jmenovala jen 9 662 Kč a 100 Kč,
+  doplatek vychází stejně — do 9. 10. 2026 věta jmenovala jen základní zálohu a 100 Kč,
   tedy částky, které takový poplatník neplatí (nález L3-02 revize 5).
 
   **Pojistné engine nepočítá** (chybí základ § 7, který je mimo evidovaná data) —
@@ -717,7 +731,7 @@ Dvě oddělené roviny:
   sobotu, neděli nebo svátek, je posledním dnem lhůty nejblíže následující
   pracovní den (**§ 33 odst. 4 DŘ**). Svátky dle zák. č. 245/2000 Sb. —
   seznam už v repu je (`CZ_HOLIDAYS` v `packages/engine/src/config/exchangeHolidays.ts`,
-  pokryté roky 2019–2027; runbook R-01a doplňuje oba kalendáře společně).
+  pokryté roky 2019–2028; runbook R-01a doplňuje oba kalendáře společně).
 
   Ověřovací příklad (ZO 2025): papírově **1. 4. 2026** (středa, neposouvá se);
   elektronicky 1. 5. 2026 je **pátek a státní svátek** → 2. 5. sobota → 3. 5.
@@ -1561,7 +1575,8 @@ tak ozve v CI, ne rozbitou aplikací.
    nemá dané datum vydání); do té doby aplikace kurz označuje jako orientační.
 2. **Nejpozději 1. 2. roku R — XML pro elektronické podání za rok R−1** (R-14d).
    Strukturu písemnosti pro nové zdaňovací období zveřejňuje finanční správa začátkem
-   roku. Postup: (a) zkontrolovat, jestli se nezměnil název a verze písemnosti (dnes
+   roku; zkušební podatelna do 31. 12. roku R−1 odpovídá „Písemnost pro zdaňovací
+   období … lze podat až od 1. 1.“ (ověřeno 28. 12. 2026). Postup: (a) zkontrolovat, jestli se nezměnil název a verze písemnosti (dnes
    `DPFDP7`, `verzePis="01.01"`) ani čísla řádků, na která odkazuje průvodce v reportu;
    (b) přidat rok do `EPO_SUPPORTED_YEARS` v `apps/web/lib/epo.ts` — hranici 23 % si
    generátor bere z registru a výčet roků v hláškách, reportu, ceníku, podmínkách
@@ -1572,21 +1587,30 @@ tak ozve v CI, ne rozbitou aplikací.
    struktury zákon nestanoví, takže když do té doby nevyšla (nebo ji generátor ještě
    neumí), zapíše se důvod do `EPO_YEAR_DEFERRED` v témže testu — odložit jde jen
    vědomě, ne zapomenutím.
+
+   Co je o tiskopisech známo předem: **za ZO 2026** platí vyhláška č. 386/2025 Sb.
+   a čísla řádků, na která report odkazuje, se v ní nemění. **Za ZO 2027** (podání
+   v roce 2028) platí vyhláška č. 254/2026 Sb. s **novým řádkem 30a „Uskutečněny
+   transakce s kryptoaktivy“** — ano, když se v roce změnilo množství držených
+   kryptoaktiv, jinak ne. Danero to z transakcí pozná, takže při údržbě v lednu 2028
+   patří ř. 30a do průvodce v reportu i do XML.
 3. **Od 1. 10. roku R — registr pro rok R+1** (R-15c, R-15d). Nařízení vlády vychází
    do 30. 9.: do `TAX_YEAR_CONFIGS` (`packages/engine/src/config/taxYear.ts`) zapsat
    konfiguraci roku **R+1** — průměrnou mzdu pro **23% hranici** (`progressiveThreshold`)
    a **výši paušální zálohy** (`flatTaxAdvance`, R-08f). Když finanční správa zálohu do
    té doby nezveřejnila, zapíše se dopočet podle § 38lk ZDP s poznámkou v komentáři
-   a po vydání „Informace k institutu paušální daně“ se ověří. Zákonné částky, které
+   a po vydání částek (tisková zpráva FS, v roce 2026 vyšla 3. 12.) se ověří — nejpozději
+   při prosincovém přepočtu kurzu (viz níž). Zákonné částky, které
    nový rok z předchozího dědí (limity, přirážka k záloze, sleva na poplatníka),
    se při tom **ověří proti novelám účinným od 1. 1. roku R+1** a změněné se
    v konfiguraci přepíšou výslovně (R-15b; sleva na poplatníka má vlastní tabulku
    podle roku, R-14g). Bez tohohle kroku je rok
    R+1 mimo registr a aplikace u něj poctivě řekne „nevím“ (R-15e). Hlídá
    `apps/web/test/runbook.test.ts`. Při téže příležitosti se **přepočítá orientační
-   kurz roku R** (viz níž).
+   kurz roku R** (viz níž). V říjnu 2027 k tomu patří ověřit, že Velká Británie
+   a Švýcarsko k 11. 10. 2027 na T+1 opravdu přešly (R-01a, `EUROPE_T1_SINCE`).
 4. **Od 1. 11. roku R — kurz a svátky dopředu.** Orientační kurz roku **R+1** do
-   `UNIFIED_RATES` (R-06a; výchozí hodnotou je čerstvě přepočtený odhad roku R)
+   `UNIFIED_RATES` (R-06a; výchozí hodnotou je poslední známý kurz ČNB, viz níž)
    a burzovní svátky roku **R+2** do `packages/engine/src/config/exchangeHolidays.ts`
    včetně posunu `HOLIDAY_CALENDAR_LAST_YEAR` (R-01a; lhůty za zdaňovací období R+1
    padají do roku R+2, R-09e). Hlídají `apps/web/test/runbook.test.ts` (kurz)
@@ -1600,12 +1624,23 @@ tak ozve v CI, ne rozbitou aplikací.
 
 **Orientační kurz běžného roku není jednorázový odhad** (R-06a). Zakládá se
 v listopadu předchozího roku (krok 4) a během roku se **přepočítává nejméně při
-říjnovém a listopadovém termínu** (kroky 3 a 4) na průměr kurzů ČNB k posledním dnům
-dosud uplynulých měsíců. Je to metoda, kterou jednotný kurz stanoví GFŘ (§ 38 odst. 1
-ZDP), takže se odhad ke konci roku blíží číslu z lednového pokynu. Hlídání limitů ve
-variantě jednotného kurzu tím odhadem počítá až do vydání pokynu — hodnota ponechaná
-z předchozího podzimu se u měny, která se mezitím pohnula, rozejde se skutečností
-o jednotky procent.
+říjnovém a listopadovém termínu** (kroky 3 a 4) **a potřetí koncem prosince** na průměr
+kurzů ČNB k posledním dnům dosud uplynulých měsíců. V prosincovém přepočtu zastoupí
+dvanáctý měsíc poslední vyhlášený kurz. S každým přepočtem se posune
+`ESTIMATED_RATES_AS_OF` v `apps/web/lib/tax-config.ts` — podle něj runbook test pozná
+vynechaný termín (listopadový přepočet 2026 se zapomněl, protože ho nic nehlídalo).
+Je to metoda, kterou jednotný kurz stanoví GFŘ
+(§ 38 odst. 1 ZDP), takže se odhad ke konci roku blíží číslu z lednového pokynu.
+Hlídání limitů ve variantě jednotného kurzu tím odhadem počítá až do vydání pokynu —
+hodnota ponechaná z předchozího podzimu se u měny, která se mezitím pohnula, rozejde se
+skutečností o jednotky procent.
+
+**Rok, který ještě nemá vlastní měsíční konce, startuje z posledního známého kurzu ČNB,
+ne z průměru předchozího roku.** Ověřeno na kurzovních lístcích ČNB za roky 2019–2026
+(11 měn): proti skutečnému ročnímu průměru se poslední prosincový kurz předchozího roku
+mýlil v průměru o 3,0 %, průměr předchozího roku o 4,3 %, a v nejhorším případě o 11 %
+proti 16 %. Průměr totiž nese pohyb, který je na začátku roku už dávno za námi: dolar
+skončil rok 2026 na 22,9 Kč, zatímco jeho průměr je 21,3 Kč.
 
 ## Klíčové zdroje
 
@@ -1614,6 +1649,7 @@ o jednotky procent.
 - [Pokyn GFŘ D-75 — jednotný kurz 2025](https://financnisprava.gov.cz/cs/dane/legislativa-a-metodika/pokyny-d/cleneni-podle-dani/dane-z-prijmu/2026/pokyn-gfr-d-75)
 - [FS — FAQ paušální daň](https://financnisprava.gov.cz/cs/dane/dane/dan-z-prijmu/pausalni-dan/dotazy-a-odpovedi/dotazy-a-odpovedi-k-pausalni-dani) (ot. 61: 50k limit)
 - Novely: 349/2023 Sb. (40M + step-up), 32/2025 Sb. (krypto — § 4/1 zj, zk; účinnost 15. 2. 2025), 360/2025 Sb. (zrušení 40M pro CP od 2026; pro krypto trvá), 180/2026 Sb. (od ZO 2027 limity § 38g 100 000 / 40 000 Kč a přirážka 1 400 Kč k paušální záloze 1. pásma)
+- [Nařízení (EU) 2025/2075](https://eur-lex.europa.eu/eli/reg/2025/2075/oj) — vypořádání T+1 od 11. 10. 2027 (R-01a); Velká Británie: [FCA, About T+1 settlement](https://www.fca.org.uk/markets/about-t1-settlement); Švýcarsko: [SIX, T+1](https://www.six-group.com/en/products-services/securities-services/site/lp/tplusone.html)
 - KOOV **625/30.04.25** (Nesrovnal, Nešleha) — osvobození příjmů z úplatného převodu kryptoaktiv, **souhlas GFŘ** se všemi závěry (MiCA vymezení; časové dopady účinnosti; limit 100k jen od 15. 2. 2025; 40M bez krácení; bez step-upu)
 - [GFŘ Informace č. j. 18809/22/7100-40050-205680](https://financnisprava.gov.cz/cs/dane/dane/dan-z-prijmu/informace-stanoviska-a-sdeleni/informace-k-danovemu-posouzeni-transakci-s-kryptomenami) — daňové posouzení transakcí s kryptoměnami (nehmotná movitá věc, § 10; směna krypto-krypto zdanitelná)
 - NSS 7 Afs 229/2022 (obligatornost osvobození podle § 4 — R-01; k výměně akcií

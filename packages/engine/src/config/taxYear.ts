@@ -217,12 +217,11 @@ export const TAX_YEAR_2027_DRAFT: TaxYearConfig = {
   },
   // 36 × 51 663 Kč (průměrná mzda dle NV č. 177/2026 Sb.: 48 900 Kč × 1,0565)
   progressiveThreshold: '1859868',
-  // 1. pásmo 2027 = 9 662 Kč/měsíc (daň 100 + důchodové 6 074 + zdravotní 3 488).
-  // ⚠️ DOPOČTENO z průměrné mzdy podle § 38lk — Finanční správa částku
-  // k 7. 10. 2026 nezveřejnila; po vydání „Informace k institutu paušální daně“
-  // ověřit. Do daně vstupuje jen daňová složka (100 Kč), ta je v zákoně pevně.
+  // 1. pásmo 2027 = 9 661 Kč/měsíc (daň 100 + důchodové 6 073 + zdravotní 3 488),
+  // s přirážkou 11 061 Kč — zdroj: tisková zpráva FS ze 3. 12. 2026 „Paušální daň
+  // 2027: nové zálohy a možnost EET OFF“. Do daně vstupuje jen daňová složka.
   // Přirážka 1 400 Kč: § 38lk odst. 8 ve znění zák. č. 180/2026 Sb.
-  flatTaxAdvance: { monthlyTotalCzk: '9662', monthlyTaxCzk: '100', monthlySurchargeCzk: '1400' },
+  flatTaxAdvance: { monthlyTotalCzk: '9661', monthlyTaxCzk: '100', monthlySurchargeCzk: '1400' },
 };
 
 /**

@@ -104,7 +104,7 @@ describe.each(TODAYS)('demo dataset k %s', (today) => {
     expect(countries).toEqual(expect.arrayContaining(['US', 'DE', 'NL', 'JP']));
   });
 
-  it('portfolio: 50+ oceněných pozic v hodnotě 2,3–2,5 mil. Kč', () => {
+  it('portfolio: 50+ oceněných pozic v hodnotě 2,2–2,7 mil. Kč', () => {
     const open = positions.filter((p) => p.totalRemaining.gt(0));
     expect(open.length).toBeGreaterThanOrEqual(50);
 
@@ -114,8 +114,10 @@ describe.each(TODAYS)('demo dataset k %s', (today) => {
     // i snímky v dokumentaci ukazují právě tohle portfolio. Do 10. 10. 2026
     // hlídal i větu z úvodní stránky („50+ pozic za víc než 2,3 milionu Kč“,
     // E-48); redesign ji vypustil, čísla o demu už veřejný text netvrdí.
-    expect(valuation.totalCzk.toNumber()).toBeGreaterThan(2_300_000);
-    expect(valuation.totalCzk.toNumber()).toBeLessThan(2_500_000);
+    // Rozpětí nechává místo pro kurz: demo se oceňuje kurzem svého roku a ten
+    // se mezi lety pohne i o víc než 5 % (USD 2026 → 2027).
+    expect(valuation.totalCzk.toNumber()).toBeGreaterThan(2_200_000);
+    expect(valuation.totalCzk.toNumber()).toBeLessThan(2_700_000);
     // nerealizovaný P/L kladný i záporný
     expect(valuation.rows.some((row) => row.unrealized?.gt(0))).toBe(true);
     expect(valuation.rows.some((row) => row.unrealized?.lt(0))).toBe(true);

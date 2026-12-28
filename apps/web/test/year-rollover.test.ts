@@ -196,7 +196,7 @@ describe('přechod roku: rok mimo registr konfigurací (R-15, K1-01)', () => {
     expect(configForYear(2026).progressiveThreshold).toBe('1762812');
     expect(configForYear(2026).flatTaxAdvance?.monthlyTotalCzk).toBe('9162');
     expect(configForYear(2027).progressiveThreshold).toBe('1859868');
-    expect(configForYear(2027).flatTaxAdvance?.monthlyTotalCzk).toBe('9662');
+    expect(configForYear(2027).flatTaxAdvance?.monthlyTotalCzk).toBe('9661');
     // R-08f: přirážku k záloze zná až rok 2027 (§ 38lk odst. 8)
     expect(configForYear(2026).flatTaxAdvance?.monthlySurchargeCzk).toBeUndefined();
     expect(configForYear(2027).flatTaxAdvance?.monthlySurchargeCzk).toBe('1400');

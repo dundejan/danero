@@ -10,6 +10,13 @@ import {
 } from '@danero/engine';
 
 /**
+ * Den posledního přepočtu orientačních kurzů. Posouvá se s každým přepočtem;
+ * runbook test podle něj pozná, že se říjnový, listopadový nebo prosincový
+ * přepočet neudělal (docs/02, Roční údržba).
+ */
+export const ESTIMATED_RATES_AS_OF = '2026-12-28';
+
+/**
  * Orientační odhad pro rok 2026, spočtený stejně jako jednotný kurz GFŘ
  * (§ 38 odst. 1 ZDP): průměr kurzů ČNB k poslední kotaci každého měsíce,
  * zaokrouhlený jako v pokynech (JPY z kotace za 100 jednotek). Nad lístkem
@@ -17,9 +24,21 @@ import {
  * 0,21 %. Vstupní kurzy i výpočet drží `test/report-rates.test.ts`.
  */
 const ESTIMATED_RATES_2026: Record<string, string> = {
-  // průměr měsíčních konců leden–září 2026 (stav k 9. 10. 2026)
-  USD: '20.96', EUR: '24.31', GBP: '28.15', PLN: '5.68', CHF: '26.32',
-  AUD: '14.75', CAD: '15.10', JPY: '0.1324', NOK: '2.20', SEK: '2.23', DKK: '3.25',
+  // průměr měsíčních konců roku 2026; za prosinec kurz z 23. 12. (stav k 28. 12. 2026)
+  USD: '21.31', EUR: '24.33', GBP: '28.42', PLN: '5.64', CHF: '26.38',
+  AUD: '14.82', CAD: '15.26', JPY: '0.1344', NOK: '2.23', SEK: '2.22', DKK: '3.26',
+};
+
+/**
+ * Orientační odhad pro rok 2027, dokud nemá vlastní měsíční konce: poslední
+ * známý kurz ČNB, ne průměr roku 2026 (R-06a). Průměr nese pohyb, který je na
+ * začátku roku dávno za námi — u dolaru by byl o 7 % níž než skutečnost a hlídač
+ * limitu by varoval pozdě. Při říjnové údržbě 2027 ho nahradí průměr.
+ */
+const ESTIMATED_RATES_2027: Record<string, string> = {
+  // kurzy ČNB z 23. 12. 2026
+  USD: '22.92', EUR: '24.47', GBP: '29.24', PLN: '5.52', CHF: '26.46',
+  AUD: '14.89', CAD: '15.94', JPY: '0.1416', NOK: '2.30', SEK: '2.18', DKK: '3.27',
 };
 
 /**
@@ -34,10 +53,9 @@ const ESTIMATED_RATES_2026: Record<string, string> = {
 export const UNIFIED_RATES: Record<number, Record<string, string>> = {
   ...UNIFIED_RATES_VERIFIED,
   2026: ESTIMATED_RATES_2026,
-  // Rok 2027 vlastní měsíční konce ještě nemá — do první údržby přebírá odhad
-  // 2026, aby výpočet 1. ledna neskončil chybou FX_RATE_MISSING (pojistka
-  // v test/runbook.test.ts ho vyžaduje od 1. listopadu).
-  2027: { ...ESTIMATED_RATES_2026 },
+  // bez něj by výpočet 1. ledna skončil chybou FX_RATE_MISSING (pojistka
+  // v test/runbook.test.ts ho vyžaduje od 1. listopadu)
+  2027: ESTIMATED_RATES_2027,
 };
 
 /**

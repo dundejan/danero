@@ -96,6 +96,29 @@ const US_T1_SINCE = '2024-05-28';
 /** Kanada přešla na T+1 o den dřív než US — 27. 5. 2024 (CIRO/Canadian Capital
  * Markets Association; v US byl 27. 5. svátek Memorial Day). Před tím T+2. */
 const CA_T1_SINCE = '2024-05-27';
+/** Evropa přechází na T+1 naráz 11. 10. 2027: EHP podle nařízení (EU) 2025/2075,
+ * Velká Británie a Švýcarsko k témuž dni podle ohlášeného plánu — jejich přechod
+ * se ověřuje v říjnu 2027 (docs/02 R-01a a runbook, krok 3). */
+const EUROPE_T1_SINCE = '2027-10-11';
+/** ISIN zemí, kterých se evropský přechod týká. Lhůta visí na místě obchodu, ne na
+ * zemi emitenta; prefix je nejbližší, co z dat známe (stejně jako u svátků). */
+const EUROPE_T1_ISIN_PREFIXES: ReadonlySet<string> = new Set([
+  // Evropská unie
+  'AT', 'BE', 'BG', 'CY', 'CZ', 'DE', 'DK', 'EE', 'ES', 'FI', 'FR', 'GR', 'HR', 'HU',
+  'IE', 'IT', 'LT', 'LU', 'LV', 'MT', 'NL', 'PL', 'PT', 'RO', 'SE', 'SI', 'SK',
+  // zbytek EHP
+  'IS', 'LI', 'NO',
+  // Velká Británie, Švýcarsko a korunní závislosti (ETC a fondy z Londýna a Xetry)
+  'GB', 'CH', 'GG', 'IM', 'JE',
+]);
+
+/** Platí pro obchod s tímhle ISIN už zkrácené vypořádání T+1? (R-01a) */
+const settlesNextDay = (isin: string, tradeDate: IsoDate): boolean => {
+  const prefix = isin.slice(0, 2).toUpperCase();
+  if (prefix === 'US') return tradeDate >= US_T1_SINCE;
+  if (prefix === 'CA') return tradeDate >= CA_T1_SINCE;
+  return EUROPE_T1_ISIN_PREFIXES.has(prefix) && tradeDate >= EUROPE_T1_SINCE;
+};
 
 /** Dopočet data vypořádání, pokud jej broker neuvádí. Lhůta T+1/T+2 běží
  * v obchodních dnech burzy — přeskakují se víkendy I burzovní svátky (R-01a,
@@ -127,11 +150,10 @@ export function inferSettlementDate(
     const calendar = calendarForIsin(isin);
     return addBusinessDays(tradeDate, 1, (day) => isExchangeHoliday(calendar, day));
   }
-  const t1 =
-    (isin.startsWith('US') && tradeDate >= US_T1_SINCE) ||
-    (isin.startsWith('CA') && tradeDate >= CA_T1_SINCE);
   const calendar = calendarForIsin(isin);
-  return addBusinessDays(tradeDate, t1 ? 1 : 2, (day) => isExchangeHoliday(calendar, day));
+  return addBusinessDays(tradeDate, settlesNextDay(isin, tradeDate) ? 1 : 2, (day) =>
+    isExchangeHoliday(calendar, day),
+  );
 }
 
 const eventDate = (tx: Transaction): IsoDate =>
