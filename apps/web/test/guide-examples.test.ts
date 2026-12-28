@@ -3,17 +3,22 @@ import { analyzeTaxYear } from '@danero/engine';
 import { d, parseTransactions } from '@danero/shared';
 import {
   CURRENT_FILING_YEAR,
+  currencyRoundTrip,
+  dailyRateExample,
   DIVIDEND_EXAMPLE_YEAR,
+  estimatedRateYear,
   FILING_EXAMPLES,
   type FilingExample,
   mustFile,
   nlTreatyCap,
   RAISED_LIMITS_YEAR,
+  unifiedRateTable,
   US_RATE_WITHOUT_W8BEN,
   usDividendExample,
 } from '@/lib/guide-examples';
 import { engineInputForUser, type ProfileRow } from '@/lib/portfolio';
 import { regimeLimitFor } from '@/lib/simulator-verdict';
+import { isRateVerified } from '@/lib/tax-config';
 
 /**
  * Čísla v článcích průvodce „Kdy podat přiznání“ a „Dividendy ze zahraničí“
@@ -171,5 +176,59 @@ describe('článek „Dividendy ze zahraničí“: zápočet z příkladu spoč�
     // poměr zápočtu k brutto je přesně strop, který článek jmenuje
     expect(country.creditableCzk.div(country.grossCzk).eq(nlTreatyCap())).toBe(true);
     expect(nlTreatyCap().lt(d('0.15'))).toBe(true);
+  });
+});
+
+describe('článek C: jednotný, nebo denní kurz (R-06)', () => {
+  it('tabulka jde od nejnovějšího roku, má jen vydané pokyny a u každého zdroj', () => {
+    const table = unifiedRateTable();
+    expect(table.map((row) => row.year)).toEqual(
+      table.map((row) => row.year).sort((a, b) => b - a),
+    );
+    expect(table.at(-1)?.year).toBe(2020);
+    expect(table.every((row) => isRateVerified(row.year) && row.source.startsWith('GFŘ D-'))).toBe(
+      true,
+    );
+  });
+
+  it.each([
+    [2024, 2025],
+    [2023, 2024],
+  ])('nákup %i a prodej %i za stejné dolary: engine dojde k témuž výsledku', (buyYear, sellYear) => {
+    const example = currencyRoundTrip(buyYear, sellYear);
+    const trade = { isin: 'US0378331005', quantity: '10', currency: 'USD', broker: 'test' };
+    const price = example.amountUsd.div(10).toString();
+    const input = engineInputForUser(
+      parseTransactions([
+        { ...trade, type: 'BUY', id: 'nakup', tradeDate: `${buyYear}-03-04`, pricePerShare: price },
+        // nad 100 000 Kč za rok, ať prodej není osvobozený a engine ho vykáže
+        { ...trade, type: 'BUY', id: 'nakup-2', isin: 'US5949181045', quantity: '100', tradeDate: `${sellYear}-02-03`, pricePerShare: '100' },
+        { ...trade, type: 'SELL', id: 'prodej-2', isin: 'US5949181045', quantity: '100', tradeDate: `${sellYear}-05-05`, pricePerShare: '100' },
+        { ...trade, type: 'SELL', id: 'prodej', tradeDate: `${sellYear}-06-10`, pricePerShare: price },
+      ]),
+      PROFILE,
+      sellYear,
+    );
+    const { securities } = analyzeTaxYear(input);
+    // druhý titul se koupí i prodá v tomtéž roce za stejnou cenu, takže vyjde na nulu
+    const other = d('10000').mul(example.sellRate);
+    expect(securities.taxableIncomeCzk.sub(other).eq(example.proceedsCzk)).toBe(true);
+    expect(securities.expensesCzk.sub(other).eq(example.costCzk)).toBe(true);
+    // v článku stojí jedna ztráta a jeden zisk
+    expect(example.resultCzk.isNegative()).toBe(sellYear === 2025);
+  });
+
+  it('jednotný kurz leží mezi nejvyšším a nejnižším denním kurzem roku', () => {
+    const daily = dailyRateExample();
+    expect(daily.unified.gt(daily.low.rate) && daily.unified.lt(daily.high.rate)).toBe(true);
+    for (const { date } of [daily.high, daily.low]) {
+      expect(Number(date.slice(0, 4))).toBe(daily.year);
+    }
+  });
+
+  it('„kurz zatím není“ se týká prvního roku bez pokynu', () => {
+    const estimate = estimatedRateYear();
+    expect(isRateVerified(estimate.year)).toBe(false);
+    expect(isRateVerified(estimate.year - 1)).toBe(true);
   });
 });

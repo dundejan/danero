@@ -1,6 +1,12 @@
-import { DEFAULT_OPTIONS, filingDeadlines, UNIFIED_RATES_VERIFIED } from '@danero/engine';
+import {
+  DEFAULT_OPTIONS,
+  filingDeadlines,
+  LAST_VERIFIED_RATE_YEAR,
+  UNIFIED_RATE_SOURCES,
+  UNIFIED_RATES_VERIFIED,
+} from '@danero/engine';
 import { d, type Money } from '@danero/shared';
-import { configForYear } from '@/lib/tax-config';
+import { configForYear, UNIFIED_RATES } from '@/lib/tax-config';
 
 /**
  * Čísla do příkladů v článcích průvodce. Nikde se nepíšou ručně: limity
@@ -125,4 +131,103 @@ export const nlTreatyCap = (): Money => d(DEFAULT_OPTIONS.treatyWithholdingCap.N
 export function progressiveThreshold(year: number): Money | null {
   const value = configForYear(year).progressiveThreshold;
   return value === null ? null : d(value);
+}
+
+/** Řádek tabulky jednotných kurzů v článku C, nejnovější rok první. */
+export interface UnifiedRateRow {
+  year: number;
+  usd: Money;
+  eur: Money;
+  /** Pokyn GFŘ, který kurz vyhlásil. */
+  source: string;
+}
+
+/** Jen kurzy z vydaných pokynů — odhad běžného roku do tabulky nepatří (R-06a). */
+export function unifiedRateTable(): UnifiedRateRow[] {
+  return Object.keys(UNIFIED_RATE_SOURCES)
+    .map(Number)
+    .filter((year) => year <= LAST_VERIFIED_RATE_YEAR)
+    .sort((a, b) => b - a)
+    .map((year) => ({
+      year,
+      usd: d(UNIFIED_RATES_VERIFIED[year]!.USD!),
+      eur: d(UNIFIED_RATES_VERIFIED[year]!.EUR!),
+      source: UNIFIED_RATE_SOURCES[year]!,
+    }));
+}
+
+/** Částka v dolarech, se kterou počítají všechny příklady článku C. */
+const CURRENCY_EXAMPLE_USD = d(1000);
+
+export interface CurrencyRoundTrip {
+  buyYear: number;
+  sellYear: number;
+  amountUsd: Money;
+  buyRate: Money;
+  sellRate: Money;
+  costCzk: Money;
+  proceedsCzk: Money;
+  /** Záporný = ztráta v korunách. */
+  resultCzk: Money;
+}
+
+/** Nákup i prodej za tutéž částku v dolarech: v korunách rozhodne jen kurz (R-06a). */
+export function currencyRoundTrip(buyYear: number, sellYear: number): CurrencyRoundTrip {
+  const buyRate = d(UNIFIED_RATES_VERIFIED[buyYear]!.USD!);
+  const sellRate = d(UNIFIED_RATES_VERIFIED[sellYear]!.USD!);
+  const costCzk = CURRENCY_EXAMPLE_USD.mul(buyRate);
+  const proceedsCzk = CURRENCY_EXAMPLE_USD.mul(sellRate);
+  return {
+    buyYear,
+    sellYear,
+    amountUsd: CURRENCY_EXAMPLE_USD,
+    buyRate,
+    sellRate,
+    costCzk,
+    proceedsCzk,
+    resultCzk: proceedsCzk.sub(costCzk),
+  };
+}
+
+interface DailyRate {
+  date: string;
+  rate: Money;
+  czk: Money;
+}
+
+export interface DailyRateExample {
+  year: number;
+  amountUsd: Money;
+  high: DailyRate;
+  low: DailyRate;
+  unified: Money;
+  unifiedCzk: Money;
+}
+
+/**
+ * Nejvyšší a nejnižší kurz dolaru v roce 2025. Zdroj: roční kurzovní lístek ČNB
+ * (devizový trh, rok 2025, sloupec „1 USD“, 251 vyhlášených dnů). Rok je
+ * uzavřený, takže se čísla už nezmění.
+ */
+export function dailyRateExample(): DailyRateExample {
+  const day = (date: string, rate: string): DailyRate => ({
+    date,
+    rate: d(rate),
+    czk: CURRENCY_EXAMPLE_USD.mul(rate),
+  });
+  const unified = d(UNIFIED_RATES_VERIFIED[2025]!.USD!);
+  return {
+    year: 2025,
+    amountUsd: CURRENCY_EXAMPLE_USD,
+    high: day('2025-01-13', '24.735'),
+    low: day('2025-09-23', '20.552'),
+    unified,
+    unifiedCzk: CURRENCY_EXAMPLE_USD.mul(unified),
+  };
+}
+
+/** První rok bez pokynu GFŘ a orientační kurz, se kterým zatím počítáme (R-06a). */
+export function estimatedRateYear(): { year: number; usd: Money; eur: Money } {
+  const year = LAST_VERIFIED_RATE_YEAR + 1;
+  return { year, usd: d(UNIFIED_RATES[year]!.USD!), eur: d(UNIFIED_RATES[year]!.EUR!) };
 }

@@ -43,6 +43,11 @@ export const ARTICLES = {
     published: '2026-11-08',
     modified: '2026-11-08',
   },
+  '/pruvodce/jednotny-nebo-denni-kurz': {
+    headline: 'Jednotný, nebo denní kurz: jak přepočítat cizí měnu na koruny',
+    published: '2026-12-28',
+    modified: '2026-12-28',
+  },
   '/jak-pocitame': {
     headline: 'Každé pravidlo má svůj paragraf',
     published: '2026-07-12',

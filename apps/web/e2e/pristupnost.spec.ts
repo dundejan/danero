@@ -105,6 +105,7 @@ const MARKETING_PAGES = [
   '/pruvodce/pausalni-rezim-a-investice',
   '/pruvodce/kdy-podat-priznani',
   '/pruvodce/dividendy-ze-zahranici',
+  '/pruvodce/jednotny-nebo-denni-kurz',
   '/kalkulacka',
   '/podminky',
   '/soukromi',

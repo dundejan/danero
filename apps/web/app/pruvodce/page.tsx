@@ -35,6 +35,12 @@ const ARTICLES: { slug: string; title: string; summary: string }[] = [
     summary:
       'Proč se daní částka před srážkou, kolik sražené daně si odečteš a co změní formulář W-8BEN.',
   },
+  {
+    slug: 'jednotny-nebo-denni-kurz',
+    title: 'Jednotný, nebo denní kurz: jak přepočítat cizí měnu na koruny',
+    summary:
+      'Jednotné kurzy dolaru a eura po letech, proč se nákup přepočítává kurzem roku nákupu a kdy vyjde líp denní kurz.',
+  },
 ];
 
 export default function PruvodcePage() {

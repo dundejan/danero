@@ -66,6 +66,7 @@ const PUBLIC_PAGES = [
   'app/pruvodce/pausalni-rezim-a-investice/page.tsx',
   'app/pruvodce/kdy-podat-priznani/page.tsx',
   'app/pruvodce/dividendy-ze-zahranici/page.tsx',
+  'app/pruvodce/jednotny-nebo-denni-kurz/page.tsx',
   'app/jak-pocitame/page.tsx',
   'app/bezpecnost/page.tsx',
   'app/podminky/page.tsx',
