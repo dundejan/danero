@@ -105,6 +105,17 @@ describe('IBKR: tentýž účet z výpisu i z Flex Query', { timeout: 30_000 }, 
     }
   });
 
+  it('nečitelné číslo účtu totožnost nedoloží: varuje, ale připustí dva účty', async () => {
+    const db = await freshDb();
+    await importParsed(db, 'u1', 'flex.xml', flex(fill(810000001, 3), fill(810000002, 2)));
+    const parsed = statement();
+    const second = await importParsed(db, 'u1', 'vypis.csv', {
+      ...parsed,
+      transactions: parsed.transactions.map((tx) => ({ ...tx, account: `${'A'.repeat(2_000)}!` })),
+    });
+    expect(second.crossBroker[0]).toContain('dva různé účty');
+  });
+
   it('jiné období ani jiný účet varování nespustí', async () => {
     const otherDay = await freshDb();
     await importParsed(otherDay, 'u1', 'vypis.csv', statement());

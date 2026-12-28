@@ -99,8 +99,12 @@ const UNDO_OLD_STATEMENT =
   'synchronizuj, jinak ti budou chybět obchody, které teď přeskočil jako duplicitní. Výpis pak nahraj jen za ' +
   'období, které ve Flex Query nemáš.';
 
-/** Číslo účtu vypsané celé („U7000001“), nebo zčásti zakryté hvězdičkami („U***0001“). */
-const ACCOUNT_NUMBER = /^[A-Z]+[A-Z\d]*\**\d*$/;
+/**
+ * Číslo účtu vypsané celé („U7000001“), nebo zčásti zakryté hvězdičkami
+ * („U***0001“). Hodnota je z nahraného souboru, takže se kvantifikátory nesmí
+ * překrývat (doba by rostla s druhou mocninou délky).
+ */
+const ACCOUNT_NUMBER = /^[A-Z][A-Z\d]*(?:\*+\d*)?$/;
 
 /**
  * Je to týž účet? Zakryté číslo totožnost nedoloží, viditelné znaky ji ale
