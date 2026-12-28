@@ -15,7 +15,6 @@
  * titulu; identifikátory FIGI se neukládají.
  */
 import {
-  appendFileSync,
   createReadStream,
   createWriteStream,
   existsSync,
@@ -251,10 +250,9 @@ const chunked = <T>(items: readonly T[], size: number): T[][] => {
 };
 
 /** Mezipaměť: řádek, který nejde přečíst (useknutý zápis při přerušení), se přeskočí. */
-function readCache(cacheFile: string): Map<string, FigiListing[]> {
+function parseCache(content: string): Map<string, FigiListing[]> {
   const known = new Map<string, FigiListing[]>();
-  if (!existsSync(cacheFile)) return known;
-  for (const line of readFileSync(cacheFile, 'utf8').split('\n')) {
+  for (const line of content.split('\n')) {
     if (!line) continue;
     try {
       const { isin, listings } = JSON.parse(line) as { isin: string; listings: FigiListing[] };
@@ -282,15 +280,13 @@ export async function listingsFromOpenFigi(
     concurrency = 6,
   }: { cacheFile: string; batchSize?: number; perMinute?: number; concurrency?: number },
 ): Promise<Map<string, FigiListing[]>> {
-  const known = readCache(cacheFile);
+  const cached = existsSync(cacheFile) ? readFileSync(cacheFile, 'utf8') : '';
+  const known = parseCache(cached);
   const pending = isins.filter((isin) => !known.has(isin));
   console.log(`OpenFIGI: ${known.size} ISIN z mezipaměti, ${pending.length} k dotazu…`);
   // zápis vždy na nový řádek — useknutý poslední řádek by se slepil s dalším
-  if (existsSync(cacheFile)) {
-    const content = readFileSync(cacheFile, 'utf8');
-    if (content.length > 0 && !content.endsWith('\n')) appendFileSync(cacheFile, '\n');
-  }
   const out = createWriteStream(cacheFile, { flags: 'a' });
+  if (cached.length > 0 && !cached.endsWith('\n')) out.write('\n');
   const ours = new Set(MARKET_CODES.map((code) => MARKETS[code].openFigiExchCode));
   const keep = (entry: FigiListing): boolean =>
     ours.has(entry.exchCode ?? '') || US_LISTING_EXCHANGES.has(entry.exchCode ?? '');

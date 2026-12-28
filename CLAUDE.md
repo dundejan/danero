@@ -128,6 +128,12 @@ Reálná anonymizovaná data Jana: `packages/importers/test/fixtures/real/*.csv`
   <cesta k vitest.mjs> run test/postgres-compat.test.ts` (cesta přes
   `readlink -f apps/web/node_modules/vitest`). Obraz musí být s glibc —
   v alpine chybí nativní rollup.
+  **Nejrychlejší cesta bez dockeru i bez roota** (ověřeno 28. 12. 2026, kdy
+  docker neběžel): ve scratchpadu `apt-get download postgresql-17
+  postgresql-client-17`, oba balíčky rozbalit `dpkg -x <deb> <dir>` a pustit
+  `initdb` a `pg_ctl` z `<dir>/usr/lib/postgresql/17/bin` podle postupu výš
+  (port 5433, krátký adresář pro socket). Do systému se nic neinstaluje a test
+  je hotový do půl minuty.
 - **Migrace s víc příkazy se musí dělit `--> statement-breakpoint`.** Bez toho
   je drizzle pošle jako jeden prepared statement a driver odmítne
   (`cannot insert multiple commands into a prepared statement`) — spadne
@@ -453,6 +459,13 @@ Reálná anonymizovaná data Jana: `packages/importers/test/fixtures/real/*.csv`
   fixace roku (R-05c) se zapisuje jinam. Dvě otevření reportu s různým
   nastavením skončila fixací jednoho a čísly druhého, dokud se profil znovu
   nezměnil (`test/report-pin-race.test.ts`).
+- **E2E se na startu tváří zaseknutě přes čtyři minuty.** Spojení na zavřený
+  port 127.0.0.1 se na tomhle stroji neodmítne, ale visí asi 130 s do vypršení
+  (28. 12. 2026), a Playwright to před startem zkouší u obou serverů. Log je
+  do té doby prázdný; nezabíjej ho. Když pak padá jeden test za druhým po 1 ms,
+  chybí prohlížeč: instalace Playwrightu v jiném projektu maže z `~/.cache/ms-playwright`
+  verze, na které nevede odkaz. Oprava: `pnpm exec playwright install chromium`
+  v `apps/web`.
 - **`net::ERR_NETWORK_CHANGED` v E2E je stroj, ne aplikace.** Když se pod WSL
   změní síťové rozhraní (co přesně ho mění, doložené není — rozhraní má několik
   dočasných adres IPv6), Chromium zahodí rozdělané požadavky i na `localhost`:
