@@ -116,14 +116,22 @@ async function dump(caseId: string, dir = '.data/failed-imports'): Promise<void>
   console.log(`Hlásil:  ${item.reportedPlatform ?? '—'} ${item.reportedNote ?? ''}`);
 }
 
+/** Proč případ po pokusu zůstal otevřený. */
+function unresolvedText(result: { unrecognized: boolean; added: number }): string {
+  if (result.unrecognized) return 'pořád nepoznáváme';
+  if (result.added > 0) {
+    return `uloženo ${result.added} nových, ale zbývá řádek, který neznáme (případ zůstal otevřený, e-mail neodešel)`;
+  }
+  return 'projde, ale nic nového z něj nevypadlo';
+}
+
 async function retry(caseId: string, note?: string): Promise<void> {
   const db = await getDb();
   const result = await retryCase(db, caseId, note);
   if (result.outcome === 'missing' || result.outcome === 'closed') reportUnavailable(caseId, result);
   if (result.outcome === 'unresolved') {
     console.log(
-      `${caseId}: ${result.unrecognized ? 'pořád nepoznáváme' : 'projde, ale nic z něj nevypadlo'}` +
-        ` — ${result.reason ?? 'bez hlášky'}`,
+      `${caseId}: ${unresolvedText(result)} — ${result.reason ?? 'bez hlášky'}`,
     );
     return;
   }

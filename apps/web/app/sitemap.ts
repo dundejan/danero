@@ -77,7 +77,7 @@ const PAGES: Page[] = [
   },
   { path: '/o-projektu', lastModified: '2026-10-10', changeFrequency: 'yearly', priority: 0.5 },
   { path: '/podminky', lastModified: '2026-10-11', changeFrequency: 'yearly', priority: 0.2 },
-  { path: '/soukromi', lastModified: '2026-10-09', changeFrequency: 'yearly', priority: 0.2 },
+  { path: '/soukromi', lastModified: '2026-12-28', changeFrequency: 'yearly', priority: 0.2 },
 ];
 
 export default function sitemap(): MetadataRoute.Sitemap {

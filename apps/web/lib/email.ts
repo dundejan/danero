@@ -340,6 +340,58 @@ export function verifyEmailEmail(url: string): Omit<EmailMessage, 'to'> {
 /** Veřejná adresa aplikace pro odkazy v e-mailech (stejně jako v notifications.ts). */
 const appUrl = (): string => process.env.BETTER_AUTH_URL ?? 'http://localhost:3000';
 
+/** Jak dopadly řádky, které z jinak načteného výpisu chyběly (`failedImportResolvedEmail`). */
+function partialResolvedEmail(args: {
+  filename: string;
+  outcome: 'fixed' | 'rejected';
+  added?: number;
+  notes: EmailBlock[];
+  url: string;
+}): Omit<EmailMessage, 'to'> {
+  const added = args.added ?? 0;
+  const fixed = args.outcome === 'fixed';
+  // poznámka u `fixed` = na uživateli ještě něco zbývá (tituly bez ISIN,
+  // nenačtené řádky) — „doplněné“ v předmětu by ho od toho odvedlo
+  const pending = fixed && args.notes.length > 0;
+  const result = fixed
+    ? added > 0
+      ? `Teď už je umíme a výpis jsme nahráli znovu — ${plural(added, 'přibyla', 'přibyly', 'přibylo')} ${added} ${plural(added, 'transakce', 'transakce', 'transakcí')}.`
+      : 'Teď už je umíme a výpis jsme nahráli znovu — žádná transakce z něj zatím nepřibyla.'
+    : 'Prošli jsme je a načíst je neumíme. Ostatní transakce z výpisu máš uložené.';
+  const subject = !fixed
+    ? 'Část tvého výpisu načíst neumíme'
+    : pending
+      ? 'Řádky, které jsme ve výpisu neznali, už umíme — podívej se, co zbývá'
+      : added > 0
+        ? 'Chybějící řádky z tvého výpisu jsou doplněné'
+        : 'Tvůj výpis už umíme přečíst celý';
+  return composeMessage({
+    subject,
+    preheader: `${args.filename}: ${fixed && !pending ? 'hotovo, nic dalšího dělat nemusíš.' : 'co s tím dál.'}`,
+    blocks: [
+      {
+        kind: 'p',
+        text: `Ve výpisu „${args.filename}“ byly řádky, které jsme minule neznali. ${result}`,
+      },
+      ...args.notes,
+      ...(fixed
+        ? []
+        : ([
+            {
+              kind: 'p',
+              text: 'Které to jsou, najdeš u toho importu na stránce Zdroje dat. Pokud mají vliv na daně, dopiš je přes univerzální šablonu, kterou si tamtéž stáhneš.',
+            },
+          ] as EmailBlock[])),
+      {
+        kind: 'cta',
+        label: fixed && !pending ? 'Zkontrolovat import' : 'Otevřít Zdroje dat',
+        url: args.url,
+      },
+    ],
+    footer: operatorSignature(),
+  });
+}
+
 /**
  * Provozní upozornění: uživateli jsme nepřečetli výpis.
  *
@@ -374,19 +426,25 @@ export function failedImportAlertEmail(args: {
    * nešly odlišit čerstvé nálezy od skutečných hlášení.
    */
   reported?: boolean;
+  /** Výpis jsme načetli až na řádky, které neznáme. */
+  partial?: boolean;
 }): Omit<EmailMessage, 'to'> {
   const reported = args.reported === true;
   return composeMessage({
     subject: reported
       ? `Danero: uživatel nahlásil nepřečtený výpis (${args.reportedPlatform ?? 'bez platformy'})`
-      : `Danero: nepřečetli jsme výpis (${args.filename})`,
+      : args.partial
+        ? `Danero: výpis jsme přečetli jen zčásti (${args.filename})`
+        : `Danero: nepřečetli jsme výpis (${args.filename})`,
     preheader: args.reason.slice(0, 120),
     blocks: [
       {
         kind: 'p',
         text: reported
           ? 'Uživatel doplnil, odkud jeho nepřečtený výpis je. Originál čeká na rozbor.'
-          : 'Import spadl na nepoznaném formátu. Originál je uložený, uživatel vidí, že se na to podíváme.',
+          : args.partial
+            ? 'Import načetl, co zná, ale ve výpisu jsou řádky, které neznáme. Originál je uložený, uživatel vidí, že je doplníme.'
+            : 'Import spadl na nepoznaném formátu. Originál je uložený, uživatel vidí, že se na to podíváme.',
       },
       {
         kind: 'rows',
@@ -404,7 +462,7 @@ export function failedImportAlertEmail(args: {
           ...(args.reportedNote ? ([['Poznámka', args.reportedNote]] as [string, string][]) : []),
         ],
       },
-      { kind: 'h', text: 'Proč to spadlo' },
+      { kind: 'h', text: args.partial ? 'Co neznáme' : 'Proč to spadlo' },
       { kind: 'p', text: args.reason },
       ...(args.headerSample
         ? ([{ kind: 'h', text: 'Hlavička souboru' }, { kind: 'p', text: args.headerSample }] as EmailBlock[])
@@ -439,6 +497,11 @@ export function failedImportResolvedEmail(args: {
    * „dělat už nemusíš nic“.
    */
   note?: string | null;
+  /**
+   * Výpis byl načtený až na řádky, které jsme neznali — zpráva pak nesmí
+   * tvrdit, že jsme ho nepřečetli, ani radit nahrát celý jiný export.
+   */
+  partial?: boolean;
 }): Omit<EmailMessage, 'to'> {
   const url = `${appUrl()}/import`;
   const notes: EmailBlock[] = (args.note ?? '')
@@ -446,6 +509,7 @@ export function failedImportResolvedEmail(args: {
     .map((text) => text.trim())
     .filter(Boolean)
     .map((text) => ({ kind: 'p', text }));
+  if (args.partial) return partialResolvedEmail({ ...args, notes, url });
   if (args.outcome === 'fixed') {
     const pending = notes.length > 0;
     const added = args.added ?? 0;

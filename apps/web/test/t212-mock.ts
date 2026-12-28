@@ -44,6 +44,8 @@ export function makeMockFetch(
      * bajtů výplně — nad stropem `keepFailedUpload` se případ neuschová.
      */
     unrecognizedYears?: Record<number, number>;
+    /** Roky, jejichž export má navíc řádek typu, který parser nezná. */
+    unknownRowYears?: number[];
     /** Roky, jejichž export se u brokera generuje donekonečna (nikdy `Finished`). */
     stuckYears?: number[];
   } = {},
@@ -107,7 +109,10 @@ export function makeMockFetch(
       }
       const hidden = options.emptyExports || (options.onlyYears && !options.onlyYears.includes(year));
       // prázdné roky vrací T212 jako ÚPLNĚ prázdný soubor (ověřeno na reálném API)
-      return new Response(hidden ? '' : (CSV_BY_YEAR[year] ?? ''), { status: 200 });
+      const unknownRow = options.unknownRowYears?.includes(year)
+        ? `\nKouzelná operace,${year}-06-01 10:00:00${','.repeat(15)}ZAHADA${year}`
+        : '';
+      return new Response(hidden ? '' : `${CSV_BY_YEAR[year] ?? ''}${unknownRow}`, { status: 200 });
     }
     if (url.endsWith('/equity/positions')) {
       if (options.malformedPortfolio) return json({ items: [] });

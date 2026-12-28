@@ -48,7 +48,17 @@ export interface StoredIssues<U = unknown> {
    * i tehdy, když se uložila jen část (`MAX_STORED_ISSUES`).
    */
   unmappedCounts?: { errors: Record<string, number>; warnings: Record<string, number> };
+  /**
+   * Výpis jsme načetli až na řádky, které neznáme (`ImportSummary.partiallyRead`).
+   * Případ v `failed_imports` se podle toho ukáže u dávky samotné, ne mezi
+   * nepřečtenými výpisy: výsledek importu i jeho vrácení musí zůstat vidět.
+   */
+  partiallyRead?: true;
 }
+
+/** Nese dávka výpis přečtený jen zčásti? Bere syrový sloupec `issues` (i chybějící). */
+export const isPartiallyRead = (issues: unknown): boolean =>
+  (issues as Partial<StoredIssues> | null | undefined)?.partiallyRead === true;
 
 const clip = (text: string): string =>
   text.length <= MAX_STORED_TEXT ? text : `${text.slice(0, MAX_STORED_TEXT - 1)}…`;
@@ -92,6 +102,7 @@ export function capStoredIssues<U extends { symbol: string }>(issues: {
   crossBroker: string[];
   fileHash?: string;
   filled?: StoredFilled[];
+  partiallyRead?: boolean;
 }): StoredIssues<U> {
   // zkrácený symbol by se s výpisem už nikdy nespároval — raději ho vynechat
   const symbols = issues.unmapped.filter((item) => item.symbol.length <= MAX_STORED_SYMBOL);
@@ -112,6 +123,7 @@ export function capStoredIssues<U extends { symbol: string }>(issues: {
     ...(crossBroker.length > 0 ? { crossBroker } : {}),
     ...(truncated.length > 0 ? { truncated } : {}),
     ...(issues.fileHash ? { fileHash: issues.fileHash } : {}),
+    ...(issues.partiallyRead ? { partiallyRead: true as const } : {}),
     ...unmappedCountsOf(issues.errors, issues.warnings),
     ...(issues.filled?.length
       ? {

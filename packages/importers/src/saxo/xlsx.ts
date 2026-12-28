@@ -589,6 +589,7 @@ export async function parseSaxoXlsx(data: XlsxSource): Promise<ImportResult> {
         line,
         message: `Neznámá peněžní operace „${eventRaw}“ (Type „${typeRaw}“) — nahlaš nám ji, doplníme podporu.`,
         raw,
+        unknownRow: true,
       });
       continue;
     }
@@ -605,6 +606,7 @@ export async function parseSaxoXlsx(data: XlsxSource): Promise<ImportResult> {
         line,
         message: `Neznámý převod hotovosti „${eventRaw}“ (Type „${typeRaw}“) — nahlaš nám ho, doplníme podporu.`,
         raw,
+        unknownRow: true,
       });
       continue;
     }
@@ -613,6 +615,7 @@ export async function parseSaxoXlsx(data: XlsxSource): Promise<ImportResult> {
       line,
       message: `Neznámý typ řádku „${typeRaw}“ (Event „${eventRaw}“) — nahlaš nám ho, doplníme podporu.`,
       raw,
+      unknownRow: true,
     });
   }
 

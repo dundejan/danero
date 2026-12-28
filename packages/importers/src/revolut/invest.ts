@@ -406,6 +406,7 @@ export function parseRevolutInvestTable(
           line,
           message: `Neznámý typ řádku „${type}“ — nahlaš nám ho, doplníme podporu.`,
           raw,
+          unknownRow: true,
         });
         return;
       }

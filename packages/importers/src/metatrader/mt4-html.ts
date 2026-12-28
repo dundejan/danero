@@ -143,6 +143,7 @@ export function parseMt4Html(text: string): ImportResult {
         result.errors.push({
           line: row.line,
           message: `Tabulka Closed Transactions má neočekávané sloupce (${row.cells.filter((c) => c !== '').join(' | ')}) — tuhle variantu MT4 statementu neznáme, nahlaš nám ji.`,
+          unknownRow: true,
         });
       }
       continue;
@@ -245,6 +246,7 @@ export function parseMt4Html(text: string): ImportResult {
       line: row.line,
       message: `Neznámý typ řádku „${row.cells[2] ?? ''}“ v Closed Transactions — nahlaš nám ho, doplníme podporu.`,
       raw,
+      unknownRow: true,
     });
   }
 

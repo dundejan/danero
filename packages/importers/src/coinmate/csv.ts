@@ -221,6 +221,7 @@ export function parseCoinmateCsv(text: string): ImportResult {
         line,
         message: `Neznámý typ transakce „${cell(row, col.type) || 'prázdno'}“ — nahlaš nám ho, doplníme podporu.`,
         raw: row.join(';'),
+        unknownRow: true,
       });
       return;
     }

@@ -652,6 +652,7 @@ export function parseTastytradeCsv(
       line,
       message: `Neznámý typ záznamu „Receive Deliver / ${norm.subType}“ — nahlaš nám ho, doplníme podporu.`,
       raw,
+      unknownRow: true,
     });
   };
 
@@ -753,6 +754,7 @@ export function parseTastytradeCsv(
       line,
       message: `Neznámý typ pohybu „Money Movement / ${subType}“ — nahlaš nám ho, doplníme podporu.`,
       raw,
+      unknownRow: true,
     });
   };
 
@@ -800,6 +802,7 @@ export function parseTastytradeCsv(
         line,
         message: `Neznámý směr obchodu „${norm.actionRaw}“ — nahlaš nám ho, doplníme podporu.`,
         raw: norm.raw,
+        unknownRow: true,
       });
       continue;
     }
@@ -815,6 +818,7 @@ export function parseTastytradeCsv(
       line,
       message: `Neznámý typ řádku „${norm.code}${norm.subType ? ` / ${norm.subType}` : ''}“ — nahlaš nám ho, doplníme podporu.`,
       raw: norm.raw,
+      unknownRow: true,
     });
   }
 

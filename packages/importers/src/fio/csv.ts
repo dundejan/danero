@@ -596,6 +596,7 @@ export function parseFioCsv(
           line,
           message: `Neznámý řádek „${note}“ — nahlaš nám ho, doplníme podporu.`,
           raw,
+          unknownRow: true,
         });
         return;
       }
@@ -604,6 +605,7 @@ export function parseFioCsv(
           line,
           message: `Neznámý směr „${direction}“ — nahlaš nám ho, doplníme podporu.`,
           raw,
+          unknownRow: true,
         });
         return;
       }

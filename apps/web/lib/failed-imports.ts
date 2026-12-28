@@ -1,14 +1,17 @@
 import { createHash } from 'node:crypto';
 import { firstLine, printableSample } from '@danero/importers';
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { failedImports, user } from '@/db/schema';
+import { failedImports, importBatches, user } from '@/db/schema';
+import { isSyncBatchFilename, syncedStatementKey } from '@/lib/broker-sync';
 import {
   alertRecipient,
   failedImportAlertEmail,
   failedImportResolvedEmail,
   resolveEmailSender,
 } from '@/lib/email';
+import { isPartiallyRead, type StoredIssues } from '@/lib/import-issues';
+import type { ImportSummary } from '@/lib/import-service';
 import { errorText, logEvent } from '@/lib/log';
 import { checkRateLimit } from '@/lib/rate-limit';
 
@@ -23,14 +26,46 @@ import { checkRateLimit } from '@/lib/rate-limit';
  * Ukládá se **jen podmnožina selhání** — ta, kde může být vada na naší straně
  * (rozhoduje o tom příznak `unrecognized` v `lib/import-service.ts`). Prázdný
  * soubor ani PDF si neschováváme: tam je hláška návodná a chyba je jinde.
+ *
+ * Od 28. 12. 2026 sem patří i výpis přečtený JEN ZČÁSTI (`partiallyRead`):
+ * parser ho načetl, ale narazil na typ řádku, který nezná. Do té doby hláška
+ * „nahlaš nám ho“ spoléhala na to, že uživatel napíše sám. Jiné chyby (vadné
+ * datum, chybějící ISIN, vědomě nepodporovaný převod) důvodem k úschově nejsou.
  */
 
 /**
- * Kolik otevřených případů unese jeden uživatel. Soubor smí mít 4 MB
+ * Kolik otevřených případů z RUČNÍHO nahrání unese jeden uživatel. Soubor smí mít 4 MB
  * (`MAX_FILE_BYTES`), takže strop drží i nejhorší případ pod ~20 MB — a víc
  * než pět různých nečitelných výpisů stejně znamená, že je problém jinde.
  */
 export const MAX_OPEN_CASES_PER_USER = 5;
+
+/**
+ * Částečně přečtený výpis si nechá místo jen do téhle výše. Zbytek stropu patří
+ * výpisům, ze kterých uživatel nemá nic — ty jsou naléhavější a nesmí je
+ * vytlačit pět ročních exportů s týmž neznámým řádkem.
+ */
+export const MAX_OPEN_PARTIAL_CASES = 3;
+
+/**
+ * Stropy podle původu výpisu: kolik otevřených případů celkem a kolik z toho
+ * smí být částečně přečtených. Synchronizace má vlastní, vyšší: Trading 212 se
+ * stahuje po letech a uzavřený rok už znovu nestáhneme, takže s ručním stropem
+ * by z delší historie zbyly jen tři roky. Opakovat se tytéž výpisy nemůžou
+ * (`syncedStatementCase`).
+ */
+const CASE_CAPS = {
+  upload: { all: MAX_OPEN_CASES_PER_USER, partial: MAX_OPEN_PARTIAL_CASES },
+  sync: { all: 15, partial: 12 },
+} as const;
+
+/**
+ * Kolik různých hlášek o neznámých řádcích se uloží do důvodu případu. Podle
+ * důvodu se pozná, co už provozovatel ví, takže ho nekrátit na pár prvních —
+ * do e-mailu jde jen začátek (`MAX_ALERT_REASON_CHARS`).
+ */
+const MAX_REASON_CAUSES = 100;
+const MAX_ALERT_REASON_CHARS = 1500;
 
 /**
  * Strop velikosti schovávaného souboru.
@@ -58,6 +93,9 @@ const REOPENED_NOTICE =
  */
 const ALERT_LIMITS = {
   auto: { key: 'import-alert', max: 3, windowMs: 24 * 60 * 60_000 },
+  // částečně přečtené nesmí vyčerpat upozornění na výpis, ze kterého nemáme nic;
+  // strop drží s počtem případů — uzavřený rok T212 se znovu neozve
+  partial: { key: 'import-partial-alert', max: 12, windowMs: 24 * 60 * 60_000 },
   reported: { key: 'import-report', max: 5, windowMs: 24 * 60 * 60_000 },
 } as const;
 
@@ -112,6 +150,10 @@ export async function keepFailedUpload(
     source?: 'upload' | 'sync';
     /** Platforma, je-li známá bez ptaní (sync). */
     platform?: string;
+    /** Výpis jsme načetli až na řádky, které neznáme. */
+    partial?: boolean;
+    /** Jednotlivé hlášky, ze kterých je `reason` složený (jinak je důvod sám). */
+    causes?: readonly string[];
   },
 ): Promise<string | null> {
   try {
@@ -123,16 +165,20 @@ export async function keepFailedUpload(
       return null;
     }
     const contentHash = sha256(args.data);
+    const alertKind = args.partial ? 'partial' : 'auto';
     // Strop platí jen pro NOVÝ případ. Kdyby se počítal i u souboru, který už
     // svůj OTEVŘENÝ případ má, pátý otevřený případ by zablokoval i pouhé přepnutí
     // existujícího případu na čerstvou dávku — a panel „pracujeme na tom“ by
     // uživateli visel u staršího importu než toho, který má před očima.
-    const [known] = await db
+    const [sameContent] = await db
       .select({ id: failedImports.id, status: failedImports.status })
       .from(failedImports)
       .where(
         and(eq(failedImports.userId, args.userId), eq(failedImports.contentHash, contentHash)),
       );
+    const earlier =
+      sameContent || args.source !== 'sync' ? undefined : await syncedStatementCase(db, args);
+    const known = sameContent ?? earlier;
     // Zamítnutý případ zůstává zavřený a TICHÝ (L14-07). Provozovatel už
     // rozhodl, že tenhle soubor nečteme, a uživateli to napsal — druhé
     // upozornění by neřeklo nic nového a panel „pracujeme na tom“ u nové dávky
@@ -141,14 +187,53 @@ export async function keepFailedUpload(
       logEvent('info', 'failed_import.rejected_again', { caseId: known.id });
       return null;
     }
+    if (earlier) {
+      // Tentýž výpis o den později: případ zůstává jeden a nese NEJNOVĚJŠÍ
+      // verzi. Ze staré by doimport nevěděl o řádcích, které přibyly potom,
+      // a vrátil by obchody, které broker mezitím stornoval. Znovu se
+      // provozovateli ozveme, jen když je ve výpisu něco, o čem ještě neví.
+      const news =
+        (earlier.partial && !args.partial) ||
+        (args.causes ?? [args.reason]).some((cause) => !earlier.reason.includes(cause));
+      const [moved] = await db
+        .update(failedImports)
+        .set({
+          batchId: args.batchId,
+          filename: args.filename,
+          byteSize: args.data.byteLength,
+          contentHash,
+          content: Buffer.from(args.data).toString('base64'),
+          reason: args.reason,
+          // retence běží od posledního uložení; u nepřečteného výpisu od
+          // `createdAt` běží i slíbená lhůta, a tu denní synchronizace posouvat nesmí
+          ...(args.partial ? { createdAt: new Date() } : {}),
+          ...(news ? { notifiedAt: null } : {}),
+        })
+        .where(and(eq(failedImports.id, earlier.id), eq(failedImports.status, 'open')))
+        .returning({ id: failedImports.id, notifiedAt: failedImports.notifiedAt });
+      if (!moved) return null;
+      if (moved.notifiedAt === null) {
+        await sendAlert(db, moved.id, headerSample(args.data), alertKind);
+      }
+      return moved.id;
+    }
     // Znovuotevření opraveného případu (níž) soubor ukládá stejně jako nový
     // případ, takže se do stropu počítá taky.
     if (known?.status !== 'open') {
       const open = await db
-        .select({ count: sql<number>`count(*)::int` })
+        .select({ issues: importBatches.issues })
         .from(failedImports)
-        .where(and(eq(failedImports.userId, args.userId), eq(failedImports.status, 'open')));
-      if ((open[0]?.count ?? 0) >= MAX_OPEN_CASES_PER_USER) {
+        .leftJoin(importBatches, eq(importBatches.id, failedImports.batchId))
+        .where(
+          and(
+            eq(failedImports.userId, args.userId),
+            eq(failedImports.status, 'open'),
+            eq(failedImports.source, args.source ?? 'upload'),
+          ),
+        );
+      const caps = CASE_CAPS[args.source ?? 'upload'];
+      const openPartial = open.filter((row) => isPartiallyRead(row.issues)).length;
+      if (open.length >= caps.all || (args.partial && openPartial >= caps.partial)) {
         logEvent('warn', 'failed_import.cap_reached', { userId: args.userId });
         return null;
       }
@@ -181,7 +266,9 @@ export async function keepFailedUpload(
       .returning({ id: failedImports.id, notifiedAt: failedImports.notifiedAt });
     if (saved) {
       // upozornění na týž soubor podruhé provozovateli neposílej — ví o něm
-      if (saved.notifiedAt === null) await sendAlert(db, saved.id, headerSample(args.data), 'auto');
+      if (saved.notifiedAt === null) {
+        await sendAlert(db, saved.id, headerSample(args.data), alertKind);
+      }
       return saved.id;
     }
 
@@ -222,7 +309,7 @@ export async function keepFailedUpload(
     if (!reopened) return null;
 
     logEvent('warn', 'failed_import.reopened', { caseId: reopened.id });
-    await sendAlert(db, reopened.id, headerSample(args.data), 'auto', { reopened: true });
+    await sendAlert(db, reopened.id, headerSample(args.data), alertKind, { reopened: true });
     return reopened.id;
   } catch (error) {
     logEvent('error', 'failed_import.keep_failed', {
@@ -232,6 +319,166 @@ export async function keepFailedUpload(
     return null;
   }
 }
+
+/**
+ * Nechá si originál výpisu, kterému jsme nerozuměli celému nebo zčásti —
+ * rozhoduje souhrn importu. Jediné místo, kde se o úschově rozhoduje: volá ho
+ * ruční nahrání i obě synchronizace. Vrací id případu, nebo `null`, když si
+ * soubor nenecháváme.
+ */
+export async function keepUnreadStatement(
+  db: Db,
+  args: {
+    userId: string;
+    summary: Pick<ImportSummary, 'batchId' | 'errors' | 'unrecognized' | 'partiallyRead'>;
+    filename: string;
+    data: ArrayBuffer;
+    /** Důvod, když souhrn žádnou chybu nenese. */
+    fallbackReason: string;
+    source?: 'upload' | 'sync';
+    platform?: string;
+  },
+): Promise<string | null> {
+  const { summary, fallbackReason, ...file } = args;
+  const partial = summary.partiallyRead === true;
+  if (!summary.unrecognized && !partial) return null;
+  // Důvod částečně přečteného výpisu jmenuje jen to, co neznáme (každé znění
+  // jednou) — první chyba v pořadí bývá obyčejný vadný řádek.
+  const causes = partial
+    ? [
+        ...new Set(summary.errors.filter((error) => error.unknownRow).map((error) => error.message)),
+      ].slice(0, MAX_REASON_CAUSES)
+    : [summary.errors[0]?.message ?? fallbackReason];
+  return keepFailedUpload(db, {
+    ...file,
+    batchId: summary.batchId,
+    reason: causes.join(' '),
+    causes,
+    partial,
+  });
+}
+
+/** Je výpis téhle dávky přečtený jen zčásti? Smazaná dávka = ne. */
+export async function batchPartiallyRead(db: Db, batchId: string): Promise<boolean> {
+  const [batch] = await db
+    .select({ issues: importBatches.issues })
+    .from(importBatches)
+    .where(eq(importBatches.id, batchId));
+  return isPartiallyRead(batch?.issues);
+}
+
+/**
+ * Přestěhuje otevřený případ k novější dávce téhož výpisu, ať o něm uživatel
+ * čte u té, kterou má před očima (totéž dělá opakované nahrání souboru).
+ */
+export async function moveCaseToBatch(db: Db, caseId: string, batchId: string): Promise<void> {
+  await db
+    .update(failedImports)
+    .set({ batchId })
+    .where(and(eq(failedImports.id, caseId), eq(failedImports.status, 'open')));
+}
+
+/**
+ * Dřívější případ téhož staženého výpisu, do kterého ten dnešní patří.
+ *
+ * Otisk obsahu na synchronizaci nestačí: broker posílá každý den výpis o den
+ * delší (a s časem vygenerování), takže jediný neznámý řádek by každé ráno
+ * založil nový případ a poslal nové upozornění, dokud by nepadl strop.
+ *
+ * - Otevřený případ je na výpis nejvýš jeden, ať je v něm cokoli.
+ * - Zamítnutý drží ticho jen o tom, co provozovatel opravdu zamítl: nová hláška,
+ *   nebo výpis, ze kterého dnes nemáme vůbec nic, je nový případ.
+ * - Opravený se nepočítá — co jsme už přečetli a teď nepřečteme, je nová vada.
+ */
+async function syncedStatementCase(
+  db: Db,
+  args: {
+    userId: string;
+    filename: string;
+    reason: string;
+    causes?: readonly string[];
+    partial?: boolean;
+  },
+): Promise<{ id: string; status: string; reason: string; partial: boolean } | undefined> {
+  const rows = await db
+    .select({
+      id: failedImports.id,
+      status: failedImports.status,
+      filename: failedImports.filename,
+      reason: failedImports.reason,
+      issues: importBatches.issues,
+    })
+    .from(failedImports)
+    .leftJoin(importBatches, eq(importBatches.id, failedImports.batchId))
+    .where(
+      and(
+        eq(failedImports.userId, args.userId),
+        eq(failedImports.source, 'sync'),
+        inArray(failedImports.status, ['open', 'rejected']),
+      ),
+    )
+    .orderBy(desc(failedImports.createdAt));
+  const key = syncedStatementKey(args.filename);
+  const causes = args.causes ?? [args.reason];
+  const cases = rows
+    .filter((row) => syncedStatementKey(row.filename) === key)
+    .map(({ id, status, reason, issues }) => ({
+      id,
+      status,
+      reason,
+      partial: isPartiallyRead(issues),
+    }));
+  return (
+    cases.find((item) => item.status === 'open') ??
+    cases.find(
+      (item) =>
+        (args.partial || !item.partial) && causes.every((cause) => item.reason.includes(cause)),
+    )
+  );
+}
+
+/**
+ * Smaže otevřené případy k výpisu, jehož import uživatel vrátil (volá
+ * `undoImportBatch`). Kdo import vrátil, ten z něj nic nechce — doimport by
+ * mu ho nahrál zpátky a uschovaný originál už nemá účel.
+ *
+ * Hledá se podle VÝPISU, ne jen podle dávky: případ se s každým dalším
+ * nahráním nebo synchronizací stěhuje k novější dávce, kdežto transakce
+ * zůstávají u té, která je uložila — a právě tu uživatel vrací.
+ */
+export async function forgetCasesOfStatement(
+  db: Pick<Db, 'select' | 'delete'>,
+  userId: string,
+  batch: { id: string; filename: string; issues: unknown },
+): Promise<void> {
+  const open = await db
+    .select({
+      id: failedImports.id,
+      batchId: failedImports.batchId,
+      filename: failedImports.filename,
+      source: failedImports.source,
+      contentHash: failedImports.contentHash,
+    })
+    .from(failedImports)
+    .where(and(eq(failedImports.userId, userId), eq(failedImports.status, 'open')));
+  const fileHash = (batch.issues as Partial<StoredIssues> | null)?.fileHash;
+  const ids = open
+    .filter(
+      (item) =>
+        item.batchId === batch.id ||
+        (fileHash !== undefined && item.contentHash === fileHash) ||
+        (item.source === 'sync' &&
+          isSyncBatchFilename(batch.filename) &&
+          syncedStatementKey(item.filename) === syncedStatementKey(batch.filename)),
+    )
+    .map((item) => item.id);
+  if (ids.length > 0) await db.delete(failedImports).where(inArray(failedImports.id, ids));
+}
+
+const clipReason = (reason: string): string =>
+  reason.length <= MAX_ALERT_REASON_CHARS
+    ? reason
+    : `${reason.slice(0, MAX_ALERT_REASON_CHARS - 1)}…`;
 
 /**
  * Upozornění provozovateli. Vlastní try/catch: nedoručený e-mail nesmí shodit
@@ -283,12 +530,13 @@ async function sendAlert(
         caseId: row.id,
         filename: row.filename,
         byteSize: row.byteSize,
-        reason: options.reopened ? `${REOPENED_NOTICE} ${row.reason}` : row.reason,
+        reason: clipReason(options.reopened ? `${REOPENED_NOTICE} ${row.reason}` : row.reason),
         headerSample: sample,
         userEmail: row.email,
         reportedPlatform: row.reportedPlatform,
         reportedNote: row.reportedNote,
         reported: !options.reopened && row.reportedAt !== null,
+        partial: kind === 'partial',
       }),
     });
     await db
@@ -519,11 +767,17 @@ export async function resolveCase(
       content: null,
     })
     .where(and(eq(failedImports.id, caseId), eq(failedImports.status, 'open')))
-    .returning({ id: failedImports.id, filename: failedImports.filename, userId: failedImports.userId });
+    .returning({
+      id: failedImports.id,
+      filename: failedImports.filename,
+      userId: failedImports.userId,
+      batchId: failedImports.batchId,
+    });
   if (!row) return false;
 
   const [target] = await db.select({ email: user.email }).from(user).where(eq(user.id, row.userId));
   if (!target) return true;
+  const partial = await batchPartiallyRead(db, row.batchId);
 
   await resolveEmailSender()({
     to: target.email,
@@ -532,6 +786,7 @@ export async function resolveCase(
       outcome: outcome.status,
       added: outcome.added,
       note: [outcome.followUp, outcome.note].filter(Boolean).join('\n\n'),
+      partial,
     }),
   });
   return true;

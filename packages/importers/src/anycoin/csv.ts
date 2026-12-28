@@ -141,6 +141,7 @@ export function parseAnycoinCsv(text: string): ImportResult {
         line,
         message: `Neznámý typ řádku „${map.get(row, 'type')}“ — nahlaš nám ho, doplníme podporu.`,
         raw: row.join(','),
+        unknownRow: true,
       });
       return;
     }
@@ -266,6 +267,7 @@ export function parseAnycoinCsv(text: string): ImportResult {
       result.errors.push({
         line: payment.line,
         message: `Obchod ${orderId} vypadá jako směna peněz (${payment.currency} → ${fill.currency}) bez kryptoměny — nedokážeme ho zařadit, nahlaš nám ho.`,
+        unknownRow: true,
       });
       continue;
     }

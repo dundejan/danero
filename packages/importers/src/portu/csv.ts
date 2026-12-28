@@ -216,6 +216,7 @@ export function parsePortuCsv(text: string): ImportResult {
         line,
         message: `Neznámý typ pohybu „${rawType}“ — nahlaš nám ho, doplníme podporu.`,
         raw,
+        unknownRow: true,
       });
       return;
     }

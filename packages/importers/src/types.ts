@@ -14,6 +14,14 @@ export interface RowIssue {
    */
   knownUnsupported?: true;
   /**
+   * Jen u chyb: řádek NEZNÁME (typ transakce, směr, rozložení tabulky)
+   * a hláška prosí „nahlaš nám ho“. Opak `knownUnsupported`. Import si podle
+   * něj nechá originál i tehdy, když zbytek výpisu načetl — bez souboru se
+   * typ nemá podle čeho doplnit. Že příznak nechybí u žádné takové hlášky,
+   * hlídá `test/unknown-row.test.ts`.
+   */
+  unknownRow?: true;
+  /**
    * Hláška říká jen „doplň ISIN k tomuhle symbolu“ (broker bez ISIN ve
    * výpisu). Historie importů podle toho pozná, že ji uživatel číselníkem už
    * vyřídil — strukturovaně, ne z textu hlášky, který se smí měnit.

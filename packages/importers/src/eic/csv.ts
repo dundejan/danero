@@ -6,7 +6,7 @@ import {
   parseCsv,
   parseEuroDate,
 } from '../csv';
-import { emptyResult, type ImportResult } from '../types';
+import { emptyResult, type ImportResult, type RowIssue } from '../types';
 
 export const EIC_BROKER = 'eic';
 
@@ -180,8 +180,8 @@ export function parseEicCsv(text: string): ImportResult {
     const raw = row.join(';');
     const rawKind = cell(row, columns.last(COL.kind));
     const kind = normalizeHeader(rawKind);
-    const fail = (message: string): void => {
-      result.errors.push({ line, message, raw });
+    const fail = (message: string, flags: Pick<RowIssue, 'unknownRow'> = {}): void => {
+      result.errors.push({ line, message, raw, ...flags });
     };
 
     if (kind === 'konverze') {
@@ -194,7 +194,7 @@ export function parseEicCsv(text: string): ImportResult {
       return;
     }
     if (kind !== 'koupe') {
-      fail(`Neznámý druh pokynu „${rawKind}“ — nahlaš nám ho, doplníme podporu.`);
+      fail(`Neznámý druh pokynu „${rawKind}“ — nahlaš nám ho, doplníme podporu.`, { unknownRow: true });
       return;
     }
     // Nákup má „Koupě“ v OBOU sloupcích Druh pokynu. Co nese druhý sloupec
@@ -204,6 +204,7 @@ export function parseEicCsv(text: string): ImportResult {
     if (normalizeHeader(rawSide) !== 'koupe') {
       fail(
         `Pokyn má ve sloupcích Druh pokynu „${rawSide}“ a „${rawKind}“ — takovou kombinaci neznáme, takže jsme ho nezaúčtovali. Nahlaš nám ho, doplníme podporu.`,
+        { unknownRow: true },
       );
       return;
     }
@@ -212,6 +213,7 @@ export function parseEicCsv(text: string): ImportResult {
     if (!isExecuted(rawStatus)) {
       fail(
         `Pokyn je ve stavu „${rawStatus}“, který neznáme — nevíme, jestli se provedl, takže jsme ho nezaúčtovali. Nahlaš nám ho, doplníme podporu.`,
+        { unknownRow: true },
       );
       return;
     }

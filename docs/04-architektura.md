@@ -64,7 +64,7 @@ Zdroj pravdy je `apps/web/db/schema.ts`; tady je jen přehled, k čemu která ta
 - `tax_year_settings` — konfigurace zafixovaná pro rok, za který si uživatel vygeneroval podklady k přiznání (podané přiznání se zpětně nepřepočítá)
 - `broker_accounts` — broker, název, `credentials_encrypted`, stav a chyba poslední synchronizace, výsledek rekonciliace pozic
 - `import_batches` — soubor/API sync: počty přidaných a duplicitních řádků, chyby, přeskočené řádky a varování per řádek (`issues`); surový soubor se neukládá
-- `failed_imports` — výpis, který se nepodařilo přečíst, schovaný k rozboru (obsah se maže uzavřením případu, celý záznam nejpozději po 90 dnech)
+- `failed_imports` — výpis, který se nepodařilo přečíst, nebo je v něm řádek neznámého typu, schovaný k rozboru (obsah se maže uzavřením případu, celý záznam nejpozději po 90 dnech)
 - `transactions` — kanonický model (docs/03) v `payload`; primární klíč (`user_id`, `dedupe_key`) dělá import idempotentním, `batch_id` odkazuje na dávku
 - `instrument_aliases` — uživatelský číselník symbol → ISIN a měna pro brokery, kteří je neexportují
 - `instrument_prices` — poslední známé ceny instrumentů z broker API (orientační)

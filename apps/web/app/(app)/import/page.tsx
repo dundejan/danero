@@ -34,6 +34,7 @@ import {
   isAliasRowError,
 } from '@/lib/alias-feedback';
 import { czDateTime } from '@/lib/format';
+import { isPartiallyRead } from '@/lib/import-issues';
 import { batchIssueViews } from '@/lib/import-resolved';
 import {
   aliasCovers,
@@ -222,8 +223,20 @@ export default async function ImportPage({
   // v pořadí historie, tedy od nejnovějšího
   const unreadCases = loadedBatches.flatMap((batch) => {
     const item = failedCases.get(batch.id);
-    return item && (item.status === 'open' || shownBatchIds.has(batch.id)) ? [item] : [];
+    return item &&
+      !isPartiallyRead(batch.issues) &&
+      (item.status === 'open' || shownBatchIds.has(batch.id))
+      ? [item]
+      : [];
   });
+  // Výpis přečtený jen zčásti má v historii svůj výsledek i vrácení, takže se
+  // o něm mluví tam a mezi nepřečtené nepatří.
+  const partialCases = new Map(
+    loadedBatches.flatMap((batch) => {
+      const item = failedCases.get(batch.id);
+      return item && isPartiallyRead(batch.issues) ? [[batch.id, item] as const] : [];
+    }),
+  );
 
   // Číselník: hlášky ke starým dávkám, které uživatel mezitím vyřídil
   // (`lib/import-resolved.ts`). Obchodům XTB nestačí ISIN, potřebují i měnu.
@@ -454,6 +467,7 @@ export default async function ImportPage({
                         ] as const),
                     )
                   }
+                  partialCases={partialCases}
                 />
                 {aliasItems.length > 0 && (
                   <Section

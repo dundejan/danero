@@ -93,6 +93,28 @@ test('nepřečtený výpis: panel, hlášení uživatele a upozornění provozov
   expect(hlaseni.text).toContain('Stáhnuto přes Transakce');
 });
 
+test('výpis s neznámým typem řádku: výsledek zůstane vidět a zbytek doplníme my', async ({ page }) => {
+  await registerWithProfile(page, { name: 'E2E Zčásti', email: 'precteny-zcasti@danero.cz' });
+  await page.goto('/import');
+
+  const columns = T212_FIXTURE_2026.split('\n')[0]!.split(',').length;
+  const unknownRow = ['Kouzelná operace', '2026-03-05 10:00:00'].concat(Array(columns - 2).fill(''));
+  const batch = await uploadStatement(
+    page,
+    csv('t212-zcasti.csv', `${T212_FIXTURE_2026.trimEnd()}\n${unknownRow.join(',')}`),
+  );
+
+  // není to nepřečtený výpis: má počty, chybu i vrácení importu
+  await expect(page.getByRole('list', { name: 'Výpisy, které jsme nepřečetli' })).toHaveCount(0);
+  await expect(batch).toContainText('Kouzelná operace');
+  await expect(batch).toContainText(/doplníme\sza\stebe\sa\sdáme\sti\svědět\se-mailem/);
+  await expect(batch.getByRole('button', { name: 'Vrátit import zpět' })).toBeVisible();
+
+  const alert = await waitForEmail(page, E2E_OPERATOR.email, (m) => m.text.includes('t212-zcasti.csv'));
+  expect(alert.subject).toContain('jen zčásti');
+  expect(alert.text).toContain('Kouzelná operace');
+});
+
 test('vrácení importu smaže i transakce a soubor jde nahrát znovu', async ({ page }) => {
   await registerWithProfile(page, { name: 'E2E Vrácení', email: 'vraceni@danero.cz' });
   await page.goto('/import');

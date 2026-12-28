@@ -265,11 +265,13 @@ describe('doimport, po kterém na uživateli ještě něco zbývá', () => {
 
   it('řádky, které skončily chybou, zprávu „hotovo“ taky ruší', { timeout: 30_000 }, async () => {
     const db = await freshDb();
-    const withUnknownRow = [
+    // vadný řádek, ne neznámý typ — s tím by případ zůstal otevřený
+    // (`partially-read-statements.test.ts`)
+    const withBadRow = [
       ...T212_VYPIS.split('\n'),
-      'Záhadná operace,2024-06-11 10:00:00,US0378331005,AAPL,Apple Inc,1,1,USD,,,,,,,,,EOF9',
+      'Market buy,tohle-neni-datum,US0378331005,AAPL,Apple Inc,1,1,USD,,,,,,,,,EOF9',
     ].join('\n');
-    const caseId = await caseWithContent(db, 't212.csv', Buffer.from(bytes(withUnknownRow)));
+    const caseId = await caseWithContent(db, 't212.csv', Buffer.from(bytes(withBadRow)));
 
     const result = await retryCase(db, caseId);
     if (result.outcome !== 'fixed') throw new Error(`čekal jsem fixed, je ${result.outcome}`);

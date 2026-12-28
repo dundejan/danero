@@ -113,14 +113,15 @@ export async function syncIbkr(
   // Změna formátu na straně brokera by u napojeného účtu jinak zůstala němá:
   // parser se rozeběhne, nevydá jedinou transakci a uživatel ani provozovatel
   // se nedozví proč. Totéž dělá T212 sync (lib/t212-sync.ts).
-  if (batch?.unrecognized) {
-    const { keepFailedUpload } = await import('@/lib/failed-imports');
-    await keepFailedUpload(db, {
+  // Stejně tak řádek, jehož typ neznáme (`partiallyRead`).
+  if (batch?.unrecognized || batch?.partiallyRead) {
+    const { keepUnreadStatement } = await import('@/lib/failed-imports');
+    await keepUnreadStatement(db, {
       userId: account.userId,
-      batchId: batch.batchId,
+      summary: batch,
       filename,
       data: new TextEncoder().encode(xml).buffer as ArrayBuffer,
-      reason: batch.errors[0]?.message ?? 'Formát Flex výpisu z API nepoznáváme.',
+      fallbackReason: 'Formát Flex výpisu z API nepoznáváme.',
       source: 'sync',
       platform: 'Interactive Brokers',
     });

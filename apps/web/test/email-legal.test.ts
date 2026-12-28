@@ -263,6 +263,15 @@ describe('/soukromi × nepřečtený výpis', () => {
     expect(soukromi).toMatch(/poznámku, pošle se provozovateli i to/);
   });
 
+  it('říká, že si necháme i načtený výpis s neznámým typem řádku — a jen ten', async () => {
+    const soukromi = (await read('app/soukromi/page.tsx')).replace(/\s+/g, ' ');
+    expect(soukromi).toContain('je v něm typ řádku, který neznáme');
+    expect(soukromi).toContain('Jiné chyby (třeba špatné datum nebo chybějící ISIN) důvodem nejsou');
+    // rozhoduje jediný příznak; kdyby přibyl další důvod, text musí s ním
+    const service = await read('lib/import-service.ts');
+    expect(service).toMatch(/partiallyRead = !unrecognized && parsed\.errors\.some\(\(error\) => error\.unknownRow\)/);
+  });
+
   it('K4-05: říká, že obsah mažeme při vyřízení případu, ne až 90denní retencí', async () => {
     const soukromi = await read('app/soukromi/page.tsx');
     const failedImports = await read('lib/failed-imports.ts');

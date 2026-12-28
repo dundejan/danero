@@ -734,6 +734,7 @@ export function parseSchwabCsv(
       line,
       message: `Neznámý typ řádku „${action}“ — nahlaš nám ho, doplníme podporu.`,
       raw,
+      unknownRow: true,
     });
   }
 

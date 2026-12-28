@@ -3,9 +3,11 @@ import type { Db } from '@/db';
 import { auditLog, importBatches } from '@/db/schema';
 import { printableSample } from '@danero/importers';
 import {
+  batchPartiallyRead,
   caseOverview,
   deleteCase,
   loadOpenCase,
+  moveCaseToBatch,
   resolveCase,
   type FailedImportCase,
 } from '@/lib/failed-imports';
@@ -65,8 +67,11 @@ export function formatCaseListing(item: FailedImportCase & { email: string }): s
 export type RetryResult =
   | { outcome: 'missing' }
   | { outcome: 'closed'; status: string }
-  /** Soubor pořád nepřečteme (nebo z něj nic nevypadlo) — případ zůstává otevřený. */
-  | { outcome: 'unresolved'; unrecognized: boolean; reason: string | null }
+  /**
+   * Soubor pořád nepřečteme celý (nebo z něj nic nevypadlo) — případ zůstává
+   * otevřený. `added` = kolik transakcí se přesto uložilo.
+   */
+  | { outcome: 'unresolved'; unrecognized: boolean; added: number; reason: string | null }
   | { outcome: 'fixed'; email: string; summary: ImportSummary };
 
 export type RejectResult =
@@ -122,7 +127,10 @@ async function removeRetryAuditEntry(
  * odeslání e-mailu.
  */
 function followUpNote(summary: ImportSummary): string | null {
-  const { unmapped, errors, warnings } = summary;
+  const { unmapped, errors } = summary;
+  // shodu s jiným zdrojem počítáme taky: kdo si chybějící řádek mezitím dopsal
+  // šablonou, má ho teď dvakrát a jinak by se to nedozvěděl
+  const notices = summary.warnings.length + summary.crossBroker.length;
   if (unmapped.length > 0) {
     const missing = unmapped.some((item) => item.needsCurrency)
       ? 'ISIN (mezinárodní kód cenného papíru) ani měnu, ve které se obchodují'
@@ -139,8 +147,8 @@ function followUpNote(summary: ImportSummary): string | null {
       'které a proč, uvidíš u tohohle importu na stránce Zdroje dat.'
     );
   }
-  if (warnings.length > 0) {
-    return `K importu máme ${warnings.length} upozornění — přečti si je u něj na stránce Zdroje dat.`;
+  if (notices > 0) {
+    return `K importu máme ${notices} upozornění — přečti si je u něj na stránce Zdroje dat.`;
   }
   return null;
 }
@@ -152,6 +160,10 @@ function followUpNote(summary: ImportSummary): string | null {
  * schová soubor ZNOVU a případ přepíše na právě vzniklou dávku — panel by
  * uživateli přeskočil na záznam, který sám nenahrál. Neúspěšný pokus tady po
  * sobě uklidí i tu prázdnou dávku, takže v historii uživatele nezůstane nic.
+ *
+ * Dokud je ve výpisu řádek, který neznáme, případ se neuzavře: uzavřením se
+ * maže originál a uživateli odchází „hotovo“. Co se přitom načíst podařilo,
+ * se uloží a případ se přestěhuje k nové dávce.
  *
  * `note` je vzkaz provozovatele o tom, co má uživatel ještě udělat (třeba
  * „nahraj report za celou historii účtu“) — přidá se za to, co si import
@@ -166,7 +178,20 @@ export async function retryCase(db: Db, caseId: string, note?: string): Promise<
   // Výpis, kde VŠECHNO čeká na číselník, je přečtený: dávka nese seznam titulů
   // k doplnění a bez ní by se o ně stránka importu uživatele nikdy nezeptala.
   const waitingForSymbols = summary.unmapped.length > 0;
-  if (summary.unrecognized || (nothingImported && !waitingForSymbols)) {
+  const unknownRow = summary.errors.find((error) => error.unknownRow);
+  // Číselník k doplnění drží dávku jen napoprvé: částečně přečtený výpis o něj
+  // říká už ve své dávce a každý další pokus by přidal prázdný import navíc.
+  const newlyWaiting = waitingForSymbols && !(await batchPartiallyRead(db, item.batchId));
+  if (unknownRow && (summary.added > 0 || newlyWaiting)) {
+    await moveCaseToBatch(db, caseId, summary.batchId);
+    return {
+      outcome: 'unresolved',
+      unrecognized: false,
+      added: summary.added,
+      reason: unknownRow.message,
+    };
+  }
+  if (summary.unrecognized || unknownRow || (nothingImported && !waitingForSymbols)) {
     await db.delete(importBatches).where(eq(importBatches.id, summary.batchId));
     // `importParsed` zapíše audit ke KAŽDÉMU importu, i k tomuhle neúspěšnému,
     // takže by uživateli v Nastavení zbyl řádek „Import výpisu“ o souboru,
@@ -175,7 +200,8 @@ export async function retryCase(db: Db, caseId: string, note?: string): Promise<
     return {
       outcome: 'unresolved',
       unrecognized: summary.unrecognized === true,
-      reason: summary.errors[0]?.message ?? null,
+      added: 0,
+      reason: (unknownRow ?? summary.errors[0])?.message ?? null,
     };
   }
   await resolveCase(db, caseId, {

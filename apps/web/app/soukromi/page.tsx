@@ -4,7 +4,7 @@ import { MarketingPage, PageHero } from '@/components/marketing-page';
 import { typeset } from '@/components/typeset';
 import { TextLink } from '@/components/ui/link';
 import { OPERATOR } from '@/lib/contact';
-import { TERMS_EFFECTIVE_FROM, TERMS_VERSION } from '@/lib/legal';
+import { PRIVACY_UPDATED_ON, TERMS_EFFECTIVE_FROM, TERMS_VERSION } from '@/lib/legal';
 import { supportAvailable, supportFromEnv } from '@/lib/support';
 
 export const metadata = {
@@ -112,9 +112,12 @@ export default function PrivacyPage() {
         <p>
           Když nahraješ výpis, jehož formát Danero nezná, <strong>necháme si ten soubor</strong>{' '}
           — jinak nemáme podle čeho jeho čtení doplnit; u takového importu uvidíš, že na
-          jeho zpracování pracujeme. Totéž platí o výpisu, který si sami stáhneme z API
-          brokera. Používáme ho k jedinému účelu: doplnit formát a výpis ti pak
-          naimportovat (napsat nám k němu, ze které platformy je, můžeš, ale nemusíš).{' '}
+          jeho zpracování pracujeme. Stejně si necháme i výpis, který jsme načetli, ale{' '}
+          <strong>je v něm typ řádku, který neznáme</strong> — i to u importu napíšeme.
+          Jiné chyby (třeba špatné datum nebo chybějící ISIN) důvodem nejsou. Totéž platí
+          o výpisu, který si sami stáhneme z API brokera. Používáme ho k jedinému účelu:
+          doplnit, co přečíst neumíme, a výpis ti pak naimportovat (napsat nám k němu, ze
+          které platformy je, můžeš, ale nemusíš).{' '}
           {/* K6a-04: dřív se tu slibovalo, že vzorek jsou názvy sloupců — jenže reálné
               exporty začínají preambulí (u banky to bylo číslo účtu a jméno
               majitele) a vzorek se bere bez ptaní. Heuristika „vypadá to jako
@@ -124,8 +127,8 @@ export default function PrivacyPage() {
           Provozovateli o tom chodí upozornění, ve kterém je název souboru a jeho
           velikost, tvoje e-mailová adresa, <strong>úplně první řádek souboru</strong>{' '}
           (nejvýš 200 znaků; u sešitu Excelu první řádek prvního listu a názvy
-          listů) a chybová hláška — a ta může citovat pár hodnot z řádku, na
-          kterém se čtení zastavilo. Když k výpisu sám dopíšeš, ze které
+          listů) a chybová hláška — a ta může citovat pár hodnot z řádků, které
+          jsme nepřečetli. Když k výpisu sám dopíšeš, ze které
           platformy je, a přidáš poznámku, pošle se provozovateli i to. První řádek
           bývá hlavička s názvy sloupců, ale slíbit ti to nemůžeme: některé exporty
           začínají úvodem, ve kterém může být třeba číslo účtu. Bereme ho takový,
@@ -277,7 +280,8 @@ export default function PrivacyPage() {
       <p className="type-footnote mt-12 border-t border-line/70 pt-6 text-ink-muted">
         {typeset(
           <>
-            Verze {TERMS_VERSION} · účinnost od {TERMS_EFFECTIVE_FROM} · změny oznámíme e-mailem
+            Verze {TERMS_VERSION} · účinnost od {TERMS_EFFECTIVE_FROM} · text naposledy upraven{' '}
+            {PRIVACY_UPDATED_ON} · změny oznámíme e-mailem
           </>,
         )}
       </p>

@@ -133,9 +133,15 @@ export interface ImportSummary {
    */
   unrecognized?: boolean;
   /**
+   * Výpis jsme načetli, ale jsou v něm řádky, které neznáme (`RowIssue.unknownRow`).
+   * Originál si necháme taky — jinak se typ nemá podle čeho doplnit. Nikdy
+   * neplatí zároveň s `unrecognized`.
+   */
+  partiallyRead?: boolean;
+  /**
    * Originál se opravdu uschoval k rozboru (`keepFailedUpload` vrátil id
    * případu). Jen takový soubor provozovatel uvidí a doimportuje, takže jen
-   * u něj smí hláška po nahrání slíbit „nahrajeme ho za tebe“. Nepoznaný
+   * u něj smí hláška slíbit, že to vyřídíme za uživatele. Nepoznaný
    * soubor, který se neuschoval (příliš velký, zamítnutý případ, plný strop
    * případů), zůstává obyčejnou chybou. Nastavuje jen `importFileIsolated`.
    */
@@ -1329,6 +1335,7 @@ export async function importParsed(
   // „na zpracování pracujeme“ a doimport by na něm navždy končil bez výsledku.
   const unrecognized =
     extras.unrecognized ?? (producedNothing(parsed) && unmapped.length === 0);
+  const partiallyRead = !unrecognized && parsed.errors.some((error) => error.unknownRow);
   const crossBroker = [
     ...crossBrokerMatches(parsed.broker, fresh, state.keys),
     ...(await ibkrTwoSourcesWarning(db, userId, parsed.broker, fresh)),
@@ -1404,6 +1411,7 @@ export async function importParsed(
       crossBroker,
       ...(extras.fileHash ? { fileHash: extras.fileHash } : {}),
       ...(extras.filled?.length ? { filled: extras.filled } : {}),
+      partiallyRead,
     }),
   });
 
@@ -1507,6 +1515,7 @@ export async function importParsed(
     crossBroker,
     filled: extras.filled ?? [],
     ...(unrecognized ? { unrecognized: true } : {}),
+    ...(partiallyRead ? { partiallyRead: true } : {}),
   };
 }
 
@@ -1523,8 +1532,9 @@ export async function importParsed(
  * to už je výpadek databáze, ne vada jednoho souboru.
  *
  * Je to zároveň JEDINÁ cesta ručního nahrání, takže tady se schovává originál
- * nepřečteného výpisu (`lib/failed-imports.ts`) — bez toho se soubor, na kterém
- * jsme si vylámali zuby, zahodí a formát se nemá podle čeho doplnit.
+ * výpisu, který jsme nepřečetli celý (`lib/failed-imports.ts`) — bez toho se
+ * soubor, na kterém jsme si vylámali zuby, zahodí a formát se nemá podle čeho
+ * doplnit.
  */
 export async function importFileIsolated(
   db: Db,
@@ -1533,18 +1543,16 @@ export async function importFileIsolated(
   data: ArrayBuffer,
 ): Promise<ImportSummary> {
   const summary = await runIsolated(db, userId, filename, data);
-  if (summary.unrecognized) {
-    const { keepFailedUpload } = await import('@/lib/failed-imports');
-    const caseId = await keepFailedUpload(db, {
-      userId,
-      batchId: summary.batchId,
-      filename,
-      data,
-      reason: summary.errors[0]?.message ?? 'Formát souboru nepoznáváme.',
-    });
-    if (caseId !== null) return { ...summary, keptForReview: true };
-  }
-  return summary;
+  if (!summary.unrecognized && !summary.partiallyRead) return summary;
+  const { keepUnreadStatement } = await import('@/lib/failed-imports');
+  const caseId = await keepUnreadStatement(db, {
+    userId,
+    summary,
+    filename,
+    data,
+    fallbackReason: 'Formát souboru nepoznáváme.',
+  });
+  return caseId === null ? summary : { ...summary, keptForReview: true };
 }
 
 async function runIsolated(

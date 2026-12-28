@@ -115,6 +115,7 @@ function parseMt5Rows(rows: Mt5Row[], result: ImportResult): ImportResult {
       line: rows[dealsIndex]!.line,
       message:
         'Pod sekcí „Deals“ chybí hlavička tabulky (sloupce „Time“ a „Direction“) — tuhle variantu MT5 reportu neznáme, nahlaš nám ji.',
+      unknownRow: true,
     });
     return result;
   }
@@ -200,6 +201,7 @@ function parseMt5Rows(rows: Mt5Row[], result: ImportResult): ImportResult {
         line: row.line,
         message: `Neznámý typ dealu „${cellOf(row, 'type')}“ — nahlaš nám ho, doplníme podporu.`,
         raw,
+        unknownRow: true,
       });
       continue;
     }
@@ -245,6 +247,7 @@ function parseMt5Rows(rows: Mt5Row[], result: ImportResult): ImportResult {
         line: row.line,
         message: `Deal ${dealNo}: neznámý směr „${cellOf(row, 'direction')}“ (očekáváme in, out nebo in/out) — nahlaš nám ho.`,
         raw,
+        unknownRow: true,
       });
       continue;
     }

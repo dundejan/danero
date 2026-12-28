@@ -23,6 +23,7 @@ import {
 import type { BatchIssueView } from '@/lib/import-resolved';
 import { undoImportAction } from './actions';
 import { platformName } from '@/lib/brokers-catalog';
+import type { FailedImportCase } from '@/lib/failed-imports';
 
 export type { ImportBatchRow };
 
@@ -157,7 +158,52 @@ function IssueLine({
   );
 }
 
-function BatchDetails({ batch, view }: { batch: ImportBatchRow; view: BatchIssueView }) {
+/** Výpis přečtený jen zčásti, jehož originál máme (`lib/failed-imports.ts`). */
+export type PartialCase = Pick<FailedImportCase, 'status' | 'resolutionNote'>;
+
+/**
+ * Co bude s řádky, které jsme v jinak načteném výpisu neznali. Stojí hned pod
+ * chybami: ty prosí „nahlaš nám ho“, a to uživatel dělat nemusí, když
+ * originál máme. Bez lhůty schválně — výsledek importu už má.
+ */
+function PartialCaseNote({ item }: { item: PartialCase }) {
+  if (item.status === 'fixed') {
+    return (
+      <p className="text-pretty text-ink">
+        {typeset(
+          `Chybějící řádky už umíme a výpis jsme nahráli znovu — je v historii jako novější import.${item.resolutionNote ? ` ${item.resolutionNote}` : ''}`,
+        )}
+      </p>
+    );
+  }
+  if (item.status === 'rejected') {
+    return (
+      <p className="text-pretty text-ink">
+        {typeset(
+          `Řádky, které neznáme, načíst neumíme. ${item.resolutionNote ?? 'Pokud mají vliv na daně, dopiš je přes univerzální šablonu.'}`,
+        )}
+      </p>
+    );
+  }
+  return (
+    <p className="text-pretty text-ink">
+      {typeset(
+        'Nahlašovat nic nemusíš: výpis jsme si nechali, řádky, které neznáme, doplníme za tebe a dáme ti vědět e-mailem.',
+      )}{' '}
+      <TextLink href="/soukromi#neprecteny-vypis">Jak s ním zacházíme</TextLink>
+    </p>
+  );
+}
+
+function BatchDetails({
+  batch,
+  view,
+  partialCase,
+}: {
+  batch: ImportBatchRow;
+  view: BatchIssueView;
+  partialCase: PartialCase | undefined;
+}) {
   const issues = batch.issues as BatchIssues;
   const moreErrors = view.errorCount - SHOWN_ERRORS;
   const moreWarnings = view.warningCount - SHOWN_WARNINGS;
@@ -186,6 +232,7 @@ function BatchDetails({ batch, view }: { batch: ImportBatchRow; view: BatchIssue
           )}
         </ul>
       )}
+      {partialCase && <PartialCaseNote item={partialCase} />}
       {/* Hlášky „doplň ISIN“, které uživatel mezitím vyřídil číselníkem — už
           ne jako chyba, ale co zbývá udělat (`lib/import-resolved.ts`). */}
       {(view.pendingTrades.length > 0 || view.pendingDividends.length > 0) && (
@@ -281,12 +328,14 @@ function BatchRow({
   view,
   highlighted,
   unread,
+  partialCase,
 }: {
   batch: ImportBatchRow;
   view: BatchIssueView;
   /** Dávka je právě nahraná: má-li hlášky, otevře se sama. */
   highlighted: boolean;
   unread: UnreadState | undefined;
+  partialCase: PartialCase | undefined;
 }) {
   const issues = batch.issues as BatchIssues;
   const hasIssues =
@@ -329,7 +378,7 @@ function BatchRow({
       meta={wideDate}
       defaultOpen={hasIssues && highlighted}
     >
-      <BatchDetails batch={batch} view={view} />
+      <BatchDetails batch={batch} view={view} partialCase={partialCase} />
     </DisclosureRow>
   );
 }
@@ -380,6 +429,7 @@ export function ImportHistory({
   issueViews,
   highlightedBatchIds,
   unreadBatches = new Map(),
+  partialCases = new Map(),
 }: {
   groups: readonly PlatformGroup[];
   /** Hlášky dávek bez těch, které uživatel vyřídil číselníkem (`lib/import-resolved.ts`). */
@@ -387,6 +437,8 @@ export function ImportHistory({
   highlightedBatchIds: ReadonlySet<string>;
   /** Dávky, jejichž výpis čeká v sekci nepřečtených jako otevřený případ, a zda už po lhůtě. */
   unreadBatches?: ReadonlyMap<string, UnreadState>;
+  /** Případy výpisů přečtených jen zčásti, podle dávky. */
+  partialCases?: ReadonlyMap<string, PartialCase>;
 }) {
   if (groups.length === 0) {
     return (
@@ -421,6 +473,7 @@ export function ImportHistory({
                       view={issueViews.get(batch.id) ?? rawIssueView(batch)}
                       highlighted={highlightedBatchIds.has(batch.id)}
                       unread={unreadBatches.get(batch.id)}
+                      partialCase={partialCases.get(batch.id)}
                     />
                   ))}
                 </Group>

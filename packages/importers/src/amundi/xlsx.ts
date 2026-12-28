@@ -7,7 +7,7 @@ import {
   parseEuroDate,
 } from '../csv';
 import { fnv1a64, uniqueIdFactory } from '../dedupe';
-import { emptyResult, type ImportResult } from '../types';
+import { emptyResult, type ImportResult, type RowIssue } from '../types';
 import { openXlsxSource, readSheetRows, type SheetRow, type XlsxSource } from '../xlsx';
 
 export const AMUNDI_BROKER = 'amundi';
@@ -165,13 +165,13 @@ export async function parseAmundiXlsx(data: XlsxSource): Promise<ImportResult> {
   for (const row of trades.rows) {
     const line = row.rowNumber;
     const raw = row.cells.join(';');
-    const fail = (message: string): void => {
-      result.errors.push({ line, message, raw });
+    const fail = (message: string, flags: Pick<RowIssue, 'unknownRow'> = {}): void => {
+      result.errors.push({ line, message, raw, ...flags });
     };
 
     const rawType = get(row, COL.type);
     if (normalizeHeader(rawType) !== 'primarni prodej') {
-      fail(`Neznámý typ transakce „${rawType}“ — nahlaš nám ho, doplníme podporu.`);
+      fail(`Neznámý typ transakce „${rawType}“ — nahlaš nám ho, doplníme podporu.`, { unknownRow: true });
       continue;
     }
 

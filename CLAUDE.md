@@ -264,6 +264,20 @@ Reálná anonymizovaná data Jana: `packages/importers/test/fixtures/real/*.csv`
   naše: nepoznaný formát **a nově i parser, který se rozeběhl a nevydal jedinou
   transakci** (přesně tak vypadal přejmenovaný sloupec T212 z 9. 8. 2026).
   Prázdný soubor, PDF ani useknutý přenos ne — to je `unrecognized: false`.
+- **Necháváme si i výpis přečtený jen zčásti — ale jen kvůli neznámému řádku**
+  (od 28. 12. 2026, `partiallyRead`). Rozhoduje jediný příznak `unknownRow`
+  u chyby parseru: patří ke každé hlášce, která prosí o nahlášení neznámého typu
+  (hlídá `unknown-row.test.ts` nad zdrojáky), a k žádné jiné — vadné datum ani vědomě
+  nepodporovaný převod (`knownUnsupported`) důvodem k úschově nejsou a /soukromi
+  to tak slibuje. Čtyři věci se přitom chovají jinak než u nepřečteného výpisu:
+  výsledek importu zůstává v historii i s vrácením (vrácení případ smaže podle
+  VÝPISU, ne podle dávky — případ se stěhuje k novějším dávkám, transakce ne); `retry` případ neuzavře, dokud ve výpisu
+  zbývá jediný neznámý řádek — typ, který účtovat nechceme, proto nejdřív
+  zařaď v parseru mezi přeskočené nebo `knownUnsupported`; ze synchronizace
+  je na jeden výpis nejvýš jeden otevřený případ a nese vždy nejnovější verzi
+  (obsah se denně liší, takže otisk nestačí; ze staré verze by doimport vrátil
+  obchody, které IBKR mezitím stornoval); a z ručně nahraných smí být otevřené jen tři, ať
+  zbude místo pro nepřečtené — i upozornění mají vlastní limit.
 - **Z cizího výpisu se do fixtury opisuje jen ROZLOŽENÍ, nikdy čísla.**
   7. 10. 2026 přišel první cizí výpis (nový report XTB) a fixtura z něj
   převzala částky i časy skoro beze změny — „smyšlené“ byly jen tituly. Chytila

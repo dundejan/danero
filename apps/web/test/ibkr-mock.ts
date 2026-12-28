@@ -11,13 +11,30 @@ export function makeIbkrMockFetch(
     failToken?: boolean;
     /** Flex Query bez sekce Open Positions — není s čím porovnávat (B4-4). */
     withoutOpenPositions?: boolean;
+    /** Hotovostní pohyby typu, který parser nezná (jeden řádek na typ). */
+    unknownCashTypes?: string[];
+    /** Datum vygenerování výpisu — skutečný výpis je každý den jiný soubor. */
+    whenGenerated?: string;
   } = {},
 ) {
   const urls: string[] = [];
   let statementCalls = 0;
-  const xml = options.withoutOpenPositions
-    ? IBKR_FLEX_XML.replace(/ {6}<OpenPositions>[\s\S]*?<\/OpenPositions>\n/, '')
-    : IBKR_FLEX_XML;
+  const unknownCashRows = (options.unknownCashTypes ?? [])
+    .map(
+      (type, index) =>
+        `<CashTransaction accountId="U7777777" type="${type}" description="TEST" currency="USD" amount="-1" dateTime="20260601" transactionID="79${index}" levelOfDetail="DETAIL" />`,
+    )
+    .join('');
+  const xml = (
+    options.withoutOpenPositions
+      ? IBKR_FLEX_XML.replace(/ {6}<OpenPositions>[\s\S]*?<\/OpenPositions>\n/, '')
+      : IBKR_FLEX_XML
+  )
+    .replace('</CashTransactions>', `${unknownCashRows}</CashTransactions>`)
+    .replace(
+      'whenGenerated="20260708;',
+      `whenGenerated="${(options.whenGenerated ?? '20260708').replaceAll('-', '')};`,
+    );
 
   const fetchImpl: typeof fetch = (async (input: string | URL | Request) => {
     const url = String(input);

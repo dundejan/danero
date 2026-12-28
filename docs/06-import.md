@@ -5,6 +5,11 @@
 - Parsery mapují **podle názvů sloupců**, nikdy podle pozic — brokeři mění sadu i pořadí.
 - Výstupem je vždy `ImportResult`: kanonické transakce + `errors` (řádky k opravě),
   `skipped` (vědomě vynechané) a `warnings` (zpracováno s výhradou).
+- Řádek, který parser **nezná** (typ, směr, rozložení tabulky), je chyba s výzvou
+  „nahlaš nám ho“ a příznakem `unknownRow`. Podle něj si import nechá originál výpisu
+  i tehdy, když zbytek načetl (`partiallyRead`, `lib/failed-imports.ts`). Řádek, který
+  parser pozná a vědomě nezaúčtuje, nese naopak `knownUnsupported` a hláška radí,
+  kudy ho doplnit.
 - **Deduplikace**: `dedupeKey(broker, tx)` je stabilní otisk obsahu (FNV-1a 64).
   Překrývající se roční exporty tak lze nahrávat opakovaně — import je idempotentní.
   Identické legitimní řádky bez ID (dva stejné fill-y v téže sekundě) dostávají

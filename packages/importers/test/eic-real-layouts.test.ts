@@ -110,6 +110,7 @@ describe('EIC: export pokynů', () => {
     const pending = parseEicCsv(file(buyRow({ 10: '"Zrušený"' })));
     expect(pending.transactions).toEqual([]);
     expect(pending.errors[0]?.message).toContain('„Zrušený“');
+    expect(pending.errors[0]?.unknownRow).toBe(true);
   });
 
   it('poplatek, který k nákupu nepatří, se nezapočte, ale ohlásí', () => {
@@ -165,6 +166,7 @@ describe('EIC: export pokynů', () => {
     const mixed = parseEicCsv(file(buyRow({ 1: '"Prodej"' })));
     expect(mixed.transactions).toEqual([]);
     expect(mixed.errors[0]?.message).toContain('„Prodej“ a „Koupě“');
+    expect(mixed.errors[0]?.unknownRow).toBe(true);
   });
 
   it('nečitelné číslo je chyba řádku, ne nula', () => {

@@ -2,6 +2,7 @@ import { and, eq, like } from 'drizzle-orm';
 import type { Db } from '@/db';
 import { brokerAccounts, importBatches, notifications, transactions } from '@/db/schema';
 import { isSyncBatchFilename } from '@/lib/broker-sync';
+import { forgetCasesOfStatement } from '@/lib/failed-imports';
 import { forgetSyncProgressYears } from '@/lib/jobs';
 
 /**
@@ -27,6 +28,7 @@ export async function undoImportBatch(
         id: importBatches.id,
         filename: importBatches.filename,
         broker: importBatches.broker,
+        issues: importBatches.issues,
       })
       .from(importBatches)
       .where(and(eq(importBatches.id, batchId), eq(importBatches.userId, userId)));
@@ -45,6 +47,7 @@ export async function undoImportBatch(
         .delete(notifications)
         .where(and(eq(notifications.userId, userId), like(notifications.dedupeKey, `%|${year}`)));
     }
+    await forgetCasesOfStatement(tx, userId, batch);
     await tx.delete(importBatches).where(eq(importBatches.id, batch.id));
     // Jen u dávky ze SYNCU: ať se smazaná historie dá zase stáhnout. U ručně
     // nahraného výpisu by to znamenalo zbytečné stahování celé historie

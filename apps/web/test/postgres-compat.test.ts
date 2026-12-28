@@ -1154,6 +1154,52 @@ popis('kompatibilita s produkčním Postgresem', () => {
     },
   );
 
+  it(
+    'výpis přečtený jen zčásti: úschova, přestěhování případu i vrácení importu',
+    { timeout: 60_000 },
+    async () => {
+      const { keepUnreadStatement } = await import('@/lib/failed-imports');
+      const { undoImportBatch } = await import('@/lib/import-undo');
+      const userId = await makeUser();
+      const cases = () => db.select().from(failedImports).where(eq(failedImports.userId, userId));
+      // celý počet sloupců: kratší poslední řádek je pro parser useknutý přenos
+      const line = (...cells: string[]): string =>
+        cells.concat(Array(T212_HEADER.split(',').length - cells.length).fill('')).join(',');
+      const csv = [
+        T212_HEADER,
+        line('Market buy', '2026-06-10 14:30:02', 'US0378331005', 'AAPL', 'Apple Inc', '100', '185.50', 'USD'),
+        line('Kouzelná operace', '2026-06-11 10:00:00'),
+      ].join('\n');
+      const data = new TextEncoder().encode(csv).buffer as ArrayBuffer;
+
+      const first = await importFileIsolated(db, userId, 't212-api-2026.csv', data);
+      expect(first).toMatchObject({ added: 1, partiallyRead: true, keptForReview: true });
+      await db
+        .update(failedImports)
+        .set({ source: 'sync' })
+        .where(eq(failedImports.userId, userId));
+
+      // další den: delší export téhož roku → týž případ s novým obsahem
+      const longer = new TextEncoder().encode(`${csv}\n`).buffer as ArrayBuffer;
+      const next = await importCsvText(db, userId, 't212-api-2026.csv', `${csv}\n`);
+      await keepUnreadStatement(db, {
+        userId,
+        summary: next,
+        filename: 't212-api-2026.csv',
+        data: longer,
+        fallbackReason: 'x',
+        source: 'sync',
+      });
+      const [moved, ...others] = await cases();
+      expect(others).toHaveLength(0);
+      expect(moved).toMatchObject({ batchId: next.batchId, byteSize: longer.byteLength });
+
+      // transakce drží první dávka; její vrácení vezme i přestěhovaný případ
+      expect(await undoImportBatch(db, userId, first.batchId)).toMatchObject({ count: 1 });
+      expect(await cases()).toHaveLength(0);
+    },
+  );
+
   /**
    * Přeměření záporného závěru č. 2 z auditu po změně pořadí zápisů.
    *

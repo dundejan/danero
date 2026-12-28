@@ -151,6 +151,13 @@ const SYNC_FILENAME_PATTERNS = [/^t212-api-\d{4}\.csv$/, /^ibkr-flex-\d{4}-\d{2}
 export const isSyncBatchFilename = (filename: string): boolean =>
   SYNC_FILENAME_PATTERNS.some((pattern) => pattern.test(filename));
 
+/**
+ * Který výpis dávka nese, bez dne stažení: IBKR posílá denně totéž klouzavé
+ * období, Trading 212 má na každý rok vlastní soubor.
+ */
+export const syncedStatementKey = (filename: string): string =>
+  filename.replace(/^ibkr-flex-\d{4}-\d{2}-\d{2}\.xml$/, 'ibkr-flex.xml');
+
 /** Rekonciliace „nedoběhla“ — jediný tvar pro všechna chybová místa. */
 export function emptyReconciliation(error: string): StoredReconciliation {
   return { ok: false, matchedCount: 0, unmatchedTickers: [], issues: [], error };

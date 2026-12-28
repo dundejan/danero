@@ -1,6 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
+import type { PartialCase } from '@/app/(app)/import/import-history';
 import type { ImportBatchRow, PlatformGroup } from '@/lib/import-overview';
 
 vi.mock('@/app/(app)/import/actions', () => ({ undoImportAction: async () => {} }));
@@ -19,7 +20,7 @@ const batch = (crossBroker: string[]): ImportBatchRow => ({
   createdAt: new Date('2026-12-28T06:00:00Z'),
 });
 
-async function historyText(row: ImportBatchRow): Promise<string> {
+async function historyText(row: ImportBatchRow, partialCase?: PartialCase): Promise<string> {
   const { ImportHistory } = await import('@/app/(app)/import/import-history');
   const group: PlatformGroup = {
     key: 'ibkr',
@@ -37,6 +38,7 @@ async function historyText(row: ImportBatchRow): Promise<string> {
       issueViews: new Map(),
       // synchronizace, ne nahrání: řádek zůstává zavřený
       highlightedBatchIds: new Set<string>(),
+      partialCases: new Map(partialCase ? [[row.id, partialCase]] : []),
     }),
   ).replaceAll('\u00a0', ' ');
 }
@@ -55,5 +57,48 @@ describe('historie importů: souhrn zavřeného řádku', () => {
     const text = await historyText(batch([]));
     expect(text).toContain('80 duplicit');
     expect(text).not.toContain('varování');
+  });
+});
+
+/**
+ * Výpis přečtený jen zčásti: na rozdíl od nepřečteného má výsledek, a ten
+ * nesmí zmizet za slibem, že zbytek doplníme.
+ */
+describe('historie importů: výpis přečtený jen zčásti', () => {
+  const partial: ImportBatchRow = {
+    ...batch([]),
+    errorCount: 1,
+    issues: {
+      errors: [{ line: 7, message: 'Neznámý typ hotovostního pohybu „Magic Fee“ — nahlaš nám ho.' }],
+      partiallyRead: true,
+    },
+  };
+
+  it('otevřený případ: chyba, slib i vrácení importu jsou vidět naráz', async () => {
+    const text = await historyText(partial, { status: 'open', resolutionNote: null });
+    expect(text).toContain('20 nových');
+    expect(text).toContain('Magic Fee');
+    expect(text).toContain('Nahlašovat nic nemusíš');
+    expect(text).toContain('/soukromi#neprecteny-vypis');
+    expect(text).toContain('Vrátit import zpět');
+    expect(text).not.toContain('Zpracujeme ho do');
+  });
+
+  it('bez uschovaného originálu nic neslibuje', async () => {
+    const text = await historyText(partial);
+    expect(text).toContain('Magic Fee');
+    expect(text).not.toContain('Nahlašovat nic nemusíš');
+  });
+
+  it('vyřízený případ říká, jak dopadl', async () => {
+    expect(await historyText(partial, { status: 'fixed', resolutionNote: null })).toContain(
+      'výpis jsme nahráli znovu',
+    );
+    const rejected = await historyText(partial, {
+      status: 'rejected',
+      resolutionNote: 'Na daně vliv nemá.',
+    });
+    expect(rejected).toContain('načíst neumíme. Na daně vliv nemá.');
+    expect(rejected).not.toContain('univerzální šablonu');
   });
 });

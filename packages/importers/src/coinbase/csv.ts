@@ -316,6 +316,7 @@ export function parseCoinbaseCsv(text: string): ImportResult {
         line,
         message: `Neznámý typ transakce „${typeRaw}“ — nahlaš nám ho, doplníme podporu.`,
         raw,
+        unknownRow: true,
       });
       return;
     }

@@ -1345,6 +1345,7 @@ export function parseDegiroAccountCsv(text: string): ImportResult {
         line,
         message: `Neznámý popis pohybu „${description}“ — nahlaš nám ho, doplníme podporu.`,
         raw: row.join(';'),
+        unknownRow: true,
       });
       return;
     }

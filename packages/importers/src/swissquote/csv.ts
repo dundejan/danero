@@ -369,6 +369,7 @@ export function parseSwissquoteCsv(text: string): ImportResult {
         line,
         message: `Neznámý typ transakce „${transactionRaw}“ — nahlaš nám ho, doplníme podporu.`,
         raw,
+        unknownRow: true,
       });
       return;
     }

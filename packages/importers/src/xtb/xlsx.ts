@@ -688,6 +688,7 @@ export async function parseXtbXlsx(
           line,
           message: `Neznámý typ operace „${type}“ — nahlaš nám ho, doplníme podporu.`,
           raw,
+          unknownRow: true,
         });
         break;
       }

@@ -503,6 +503,7 @@ function processTrades(
         line,
         message: `Neznámý směr obchodu „${trade.buySell ?? ''}“ — nahlaš nám ho, doplníme podporu.`,
         raw: JSON.stringify(trade),
+        unknownRow: true,
       });
       continue;
     }
@@ -922,6 +923,7 @@ function processCashTransactions(
           line,
           message: `Neznámý typ hotovostního pohybu „${type}“ — nahlaš nám ho, doplníme podporu.`,
           raw: JSON.stringify(row),
+          unknownRow: true,
         });
       }
     }
@@ -1225,8 +1227,9 @@ function processCorporateActions(
       default: {
         result.errors.push({
           line,
-          message: `Nepodporovaný typ korporátní akce „${type}“ (${row.symbol ?? ''}) — nahlaš nám ho; zatím akci doplň ručně přes univerzální šablonu.`,
+          message: `Nepodporovaný typ korporátní akce „${type}“ (${row.symbol ?? ''}) — nahlaš nám ho, doplníme podporu. Dokud ji nedoplníme, nemusí ti u titulu sedět počet kusů.`,
           raw: JSON.stringify(row),
+          unknownRow: true,
         });
       }
     }

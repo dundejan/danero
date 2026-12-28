@@ -218,7 +218,7 @@ export function usageSummaryEmail(summary: UsageSummary): Omit<EmailMessage, 'to
           ],
           ['Nově napojení brokeři', String(summary.brokerConnectionsNew)],
           ['Importy (nahrání i synchronizace)', String(summary.imports)],
-          ['Nepřečtené výpisy', String(summary.failedImports)],
+          ['Nepřečtené výpisy (i zčásti)', String(summary.failedImports)],
         ],
       },
       { kind: 'h', text: 'Celkem ke konci týdne' },

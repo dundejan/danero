@@ -585,6 +585,7 @@ export function parseTrading212Csv(text: string): ImportResult {
             line,
             message: `Neznámý typ transakce "${action}" — nahlaš nám ho, doplníme podporu.`,
             raw: row.join(','),
+            unknownRow: true,
           });
           return;
         }

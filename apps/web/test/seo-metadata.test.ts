@@ -302,7 +302,7 @@ describe('robots a sitemapa (K8-09)', () => {
       '/pruvodce/jednotny-nebo-denni-kurz': '2026-12-28',
       '/o-projektu': '2026-10-10',
       '/podminky': '2026-10-11', // čl. 3 jmenuje stránku „Proč zdarma“ (znění 3.0 beze změny)
-      '/soukromi': '2026-10-08',
+      '/soukromi': '2026-12-28', // uschovaný výpis i při neznámém typu řádku
     };
     const byPath = new Map(
       sitemap().map((entry) => [

@@ -413,6 +413,7 @@ function parseClosedSheet(ctx: Ctx, sheet: ExcelJS.Worksheet): void {
         line,
         message: `Uzavřená pozice ${pid} (${parsed.ticker}): neznámý typ instrumentu „${cell('type')}“ — nahlaš nám ho, doplníme podporu.`,
         raw,
+        unknownRow: true,
       });
       continue;
     }
@@ -708,6 +709,7 @@ function parseActivitySheet(ctx: Ctx, sheet: ExcelJS.Worksheet): void {
           line,
           message: `Otevřená pozice ${pid} (${details}): neznámý typ aktiva „${cell('assetType')}“ — nahlaš nám ho, doplníme podporu.`,
           raw,
+          unknownRow: true,
         });
         continue;
       }
@@ -884,6 +886,7 @@ function parseActivitySheet(ctx: Ctx, sheet: ExcelJS.Worksheet): void {
           line,
           message: `Neznámý typ operace „${typeRaw}“ — nahlaš nám ho, doplníme podporu.`,
           raw,
+          unknownRow: true,
         });
       }
       continue;
@@ -908,6 +911,7 @@ function parseActivitySheet(ctx: Ctx, sheet: ExcelJS.Worksheet): void {
       line,
       message: `Neznámý typ operace „${typeRaw}“ — nahlaš nám ho, doplníme podporu.`,
       raw,
+      unknownRow: true,
     });
   }
 }

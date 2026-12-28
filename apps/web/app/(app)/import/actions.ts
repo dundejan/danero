@@ -101,7 +101,9 @@ export async function uploadImportAction(formData: FormData): Promise<void> {
     try {
       const summary = await importFileIsolated(db, user.id, file.name, await file.arrayBuffer());
       added += summary.added;
-      if (summary.keptForReview) {
+      // Částečně přečtený výpis svůj výsledek má: počítá se jako soubor
+      // s chybami a že zbytek doplníme, říká až jeho řádek v historii.
+      if (summary.unrecognized && summary.keptForReview) {
         pending += 1;
       } else if (summary.errors.length > 0) {
         filesWithErrors += 1;

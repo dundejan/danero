@@ -18,6 +18,14 @@ export const TERMS_VERSION = '3.0';
 export const TERMS_EFFECTIVE_FROM = '8. října 2026';
 
 /**
+ * Kdy se naposledy věcně změnil text `/soukromi`. Verzi sdílí s podmínkami,
+ * jenže popis zpracování se mění i bez změny podmínek (28. 12. 2026: necháváme
+ * si i výpis, ve kterém je neznámý typ řádku) — bez data by patička tvrdila,
+ * že platí znění z října.
+ */
+export const PRIVACY_UPDATED_ON = '28. prosince 2026';
+
+/**
  * Do kdy platí starším účtům vedle nového znění i to předchozí (30 dní od
  * účinnosti). Po tomhle datu jde přechodný odstavec z `/podminky` vypustit.
  */
