@@ -83,6 +83,12 @@ const UNSUPPORTED_SECTIONS: Record<string, string> = {
 const USE_FLEX_INSTEAD =
   'Tyhle řádky nese Flex Query: vrať tenhle import zpět (tlačítko v historii importů) a napoj účet přes Flex Web Service, nebo si Flex Query stáhni jako XML.';
 
+/** Předpona id transakcí z Activity Statement; Flex Query má id od brokera. */
+const ACTIVITY_ID_PREFIX = 'ibkr-as-';
+
+/** Pochází uložená transakce IBKR z výpisu Activity Statement (jinak z Flex Query)? */
+export const isIbkrActivityStatementId = (id: string): boolean => id.startsWith(ACTIVITY_ID_PREFIX);
+
 type Decimal = ReturnType<typeof d>;
 
 /**
@@ -236,7 +242,7 @@ export function parseIbkrActivityCsv(text: string): ImportResult {
   // Stabilní id z obsahu — nikdy z pořadí v souboru (viz `contentId` v xml.ts).
   const idOccurrences = new Map<string, number>();
   const contentId = (prefix: string, parts: Array<string | undefined>): string => {
-    const base = `ibkr-as-${prefix}-${fnv1a64(parts.map((part) => part ?? '').join('|'))}`;
+    const base = `${ACTIVITY_ID_PREFIX}${prefix}-${fnv1a64(parts.map((part) => part ?? '').join('|'))}`;
     const seen = (idOccurrences.get(base) ?? 0) + 1;
     idOccurrences.set(base, seen);
     return seen === 1 ? base : `${base}-${seen}`;

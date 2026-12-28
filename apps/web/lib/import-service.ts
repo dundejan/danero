@@ -89,6 +89,7 @@ import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Db } from '@/db';
 import { importBatches, transactions } from '@/db/schema';
 import { czDate, plural, qty } from '@/lib/format';
+import { ibkrTwoSourcesWarning } from '@/lib/ibkr-two-sources';
 import { capStoredIssues } from '@/lib/import-issues';
 import {
   aliasCovers,
@@ -1328,7 +1329,10 @@ export async function importParsed(
   // „na zpracování pracujeme“ a doimport by na něm navždy končil bez výsledku.
   const unrecognized =
     extras.unrecognized ?? (producedNothing(parsed) && unmapped.length === 0);
-  const crossBroker = crossBrokerMatches(parsed.broker, fresh, state.keys);
+  const crossBroker = [
+    ...crossBrokerMatches(parsed.broker, fresh, state.keys),
+    ...(await ibkrTwoSourcesWarning(db, userId, parsed.broker, fresh)),
+  ];
   // před zápisem dávky: počet varování v ní má být úplný
   const outdated = await applyBrokerCorrections(
     db,

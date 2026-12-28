@@ -90,6 +90,10 @@ function BatchSummary({
     batch.skippedCount === 0 &&
     batch.errorCount === 0 &&
     batch.warningCount === 0;
+  // Shoda s jiným zdrojem se ukládá zvlášť, ne do počtu varování. U synchronizace
+  // se řádek sám neotevře, takže bez ní by v souhrnu nebylo znát, že na dávce něco je.
+  const warningCount =
+    view.warningCount + ((batch.issues as BatchIssues).crossBroker?.length ?? 0);
   return (
     <span className="type-footnote mt-0.5 block font-normal tabular-nums text-ink-muted">
       {platformName(batch.broker)} ·{' '}
@@ -107,10 +111,10 @@ function BatchSummary({
               </span>
             </>
           )}
-          {view.warningCount > 0 && (
+          {warningCount > 0 && (
             <>
               {' · '}
-              <span className="text-caution-text">{view.warningCount} varování</span>
+              <span className="text-caution-text">{warningCount} varování</span>
             </>
           )}
           {batch.skippedCount > 0 && ` · ${batch.skippedCount} přeskočeno`}
