@@ -40,7 +40,16 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { getDb } from '@/db';
-import { eraseCase, formatCaseListing, rejectCase, retryCase } from '@/lib/failed-import-review';
+import {
+  eraseCase,
+  formatCaseListing,
+  formatCaseReport,
+  formatRetryResult,
+  formatToolError,
+  quoted,
+  rejectCase,
+  retryCase,
+} from '@/lib/failed-import-review';
 import { caseOverview, listOpenCases, loadOpenCase } from '@/lib/failed-imports';
 import { emailEnvError, missingEmailEnv } from '@/lib/operator-env';
 
@@ -112,40 +121,14 @@ async function dump(caseId: string, dir = '.data/failed-imports'): Promise<void>
   const path = join(dir, `${item.id}-${item.filename.replace(/[^\w.-]+/g, '_')}`);
   writeFileSync(path, Buffer.from(item.data));
   console.log(`Zapsáno: ${path} (${item.byteSize} B)`);
-  console.log(`Důvod:   ${item.reason}`);
-  console.log(`Hlásil:  ${item.reportedPlatform ?? '—'} ${item.reportedNote ?? ''}`);
-}
-
-/** Proč případ po pokusu zůstal otevřený. */
-function unresolvedText(result: { unrecognized: boolean; added: number }): string {
-  if (result.unrecognized) return 'pořád nepoznáváme';
-  if (result.added > 0) {
-    return `uloženo ${result.added} nových, ale zbývá řádek, který neznáme (případ zůstal otevřený, e-mail neodešel)`;
-  }
-  return 'projde, ale nic nového z něj nevypadlo';
+  console.log(formatCaseReport(item));
 }
 
 async function retry(caseId: string, note?: string): Promise<void> {
   const db = await getDb();
   const result = await retryCase(db, caseId, note);
   if (result.outcome === 'missing' || result.outcome === 'closed') reportUnavailable(caseId, result);
-  if (result.outcome === 'unresolved') {
-    console.log(
-      `${caseId}: ${unresolvedText(result)} — ${result.reason ?? 'bez hlášky'}`,
-    );
-    return;
-  }
-  const { summary } = result;
-  console.log(
-    `${caseId}: hotovo — ${summary.added} nových, ${summary.duplicates} duplicit, ` +
-      `${summary.errors.length} chyb. Uživateli (${result.email}) odešel e-mail.`,
-  );
-  if (summary.unmapped.length > 0) {
-    console.log(
-      `  Titulů bez ISIN: ${summary.unmapped.length} (${summary.unmapped.map((item) => item.symbol).join(', ')})` +
-        ' — výpis se nenačetl celý; e-mail uživateli říká, ať je doplní a nahraje ho znovu.',
-    );
-  }
+  console.log(formatRetryResult(caseId, result));
 }
 
 async function retryAll(): Promise<void> {
@@ -160,7 +143,7 @@ async function retryAll(): Promise<void> {
       await retry(item.id);
     } catch (error) {
       failed += 1;
-      console.error(`${item.id}: pokus spadl — ${error instanceof Error ? error.message : error}`);
+      console.error(`${item.id}: pokus spadl — ${formatToolError(error)}`);
     }
   }
   if (failed > 0) console.error(`Neúspěšných pokusů: ${failed} z ${cases.length}.`);
@@ -171,7 +154,7 @@ async function reject(caseId: string, note: string): Promise<void> {
   const result = await rejectCase(db, caseId, note);
   if (result.outcome !== 'rejected') reportUnavailable(caseId, result);
   console.log(
-    `${caseId}: uzavřeno jako nečitelné. Uživateli (${result.email}) odešel e-mail,` +
+    `${caseId}: uzavřeno jako nečitelné. Uživateli (${quoted(result.email, 320)}) odešel e-mail,` +
       ' uschovaný soubor jsme smazali.',
   );
 }
@@ -184,7 +167,7 @@ async function erase(caseId: string): Promise<void> {
     process.exit(1);
   }
   console.log(
-    `${caseId}: smazáno i s uschovaným souborem (${result.filename}, uživatel ${result.email}).` +
+    `${caseId}: smazáno i s uschovaným souborem (${quoted(result.filename, 200)}, uživatel ${quoted(result.email, 320)}).` +
       ' E-mail se neposílá — o výmaz požádal sám.',
   );
 }
@@ -222,7 +205,7 @@ async function main(): Promise<void> {
 main().then(
   () => process.exit(0),
   (error: unknown) => {
-    console.error(error);
+    console.error(formatToolError(error));
     process.exit(1);
   },
 );

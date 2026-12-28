@@ -40,7 +40,7 @@ const fileSize = (bytes: number): string =>
  * a oddělovače řádku a odstavce — `printableSample` bere jen řídicí znaky
  * C0/C1, a tyhle umí výpis v terminálu přeskládat nebo zalomit.
  */
-const quoted = (value: string, max: number): string =>
+export const quoted = (value: string, max: number): string =>
   `«${printableSample(value.replace(/[«»]/gu, '"').replace(/[\p{Cf}\p{Zl}\p{Zp}]+/gu, ' '), max)}»`;
 
 /**
@@ -62,6 +62,54 @@ export function formatCaseListing(item: FailedImportCase & { email: string }): s
     ...(item.reportedNote ? [`  poznámka:  ${quoted(item.reportedNote, 500)}`] : []),
     `  důvod:     ${quoted(item.reason, 1000)}`,
   ].join('\n');
+}
+
+/** Co provozovatel vidí po `dump`: proč soubor máme a co k němu uživatel napsal. */
+export function formatCaseReport(
+  item: Pick<FailedImportCase, 'reason' | 'reportedPlatform' | 'reportedNote'>,
+): string {
+  const reported = [item.reportedPlatform, item.reportedNote].filter((value) => value !== null);
+  return [
+    `Důvod:   ${quoted(item.reason, 2000)}`,
+    `Hlásil:  ${reported.map((value) => quoted(value, 500)).join(' ') || '—'}`,
+  ].join('\n');
+}
+
+/** Výsledek doimportu. Hláška parseru cituje buňky výpisu, symboly jsou z něj celé. */
+export function formatRetryResult(
+  caseId: string,
+  result: Extract<RetryResult, { outcome: 'unresolved' | 'fixed' }>,
+): string {
+  if (result.outcome === 'unresolved') {
+    const state = result.unrecognized
+      ? 'pořád nepoznáváme'
+      : result.added > 0
+        ? `uloženo ${result.added} nových, ale zbývá řádek, který neznáme (případ zůstal otevřený, e-mail neodešel)`
+        : 'projde, ale nic nového z něj nevypadlo';
+    return `${caseId}: ${state} — ${result.reason === null ? 'bez hlášky' : quoted(result.reason, 2000)}`;
+  }
+  const { summary } = result;
+  const symbols = summary.unmapped.map((item) => item.symbol).join(', ');
+  return [
+    `${caseId}: hotovo — ${summary.added} nových, ${summary.duplicates} duplicit, ` +
+      `${summary.errors.length} chyb. Uživateli (${quoted(result.email, 320)}) odešel e-mail.`,
+    ...(summary.unmapped.length > 0
+      ? [
+          `  Titulů bez ISIN: ${summary.unmapped.length} (${quoted(symbols, 1000)})` +
+            ' — výpis se nenačetl celý; e-mail uživateli říká, ať je doplní a nahraje ho znovu.',
+        ]
+      : []),
+  ].join('\n');
+}
+
+/**
+ * Chyba nástroje na jeden řádek, i s příčinou. Celý objekt se nevypisuje:
+ * chyba databáze v sobě nese parametry dotazu, tedy i obsah cizího výpisu.
+ */
+export function formatToolError(error: unknown): string {
+  if (!(error instanceof Error)) return quoted(String(error), 500);
+  const cause = error.cause instanceof Error ? ` (příčina: ${quoted(error.cause.message, 500)})` : '';
+  return `${quoted(error.message, 500)}${cause}`;
 }
 
 export type RetryResult =
