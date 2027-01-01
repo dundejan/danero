@@ -18,7 +18,8 @@ import { IBKR_BROKER } from './xml';
  * a ETF, dividendy se sraženou daní, úroky, poplatky, vklady a výběry. Všechno
  * ostatní se buď vědomě přeskočí (přehledy, které transakce nenesou), nebo
  * skončí viditelnou chybou s radou (deriváty, dluhopisy, korporátní akce,
- * převody pozic — ty nese celé Flex Query). Nic nepropadá potichu.
+ * převody pozic — ty nese celé Flex Query). Výjimkou je převod mezi dvěma
+ * účty z téhož výpisu: ten s kusy nic neudělal. Nic nepropadá potichu.
  *
  * Výpis je vždy anglicky formátovaný (desetinná tečka, tisíce čárkou
  * v uvozovkách) a obchody mají úroveň objednávky (`DataDiscriminator` =
@@ -65,19 +66,38 @@ const INFORMATIONAL_SECTIONS = new Set([
   'Complex Positions Summary',
   'Collateral for Customer Borrowing',
   'Total P/L for Statement Period',
+  'Disclaimer',
 ]);
 
 /**
- * Sekce, které transakce NESOU, ale z tohohle výpisu je nečteme — jejich
- * tvar je volný text bez ISIN a chyba by znamenala špatný počet kusů.
+ * Sekce bez transakcí, ze kterých si ale parser bere účet, ISIN a stav pozic.
+ * Bez hlavičky je přečíst nejde a na rozdíl od přehledů to stojí za chybu.
+ */
+const CONTEXT_SECTIONS = new Set([
+  'Account Information',
+  'Open Positions',
+  'Financial Instrument Information',
+]);
+
+const FREE_TEXT_ONLY = 'protože je popisuje jen volným textem';
+
+/**
+ * Sekce, které transakce NESOU, ale z tohohle výpisu je nečteme — chybí
+ * v nich údaje, bez kterých by vyšel špatný počet kusů nebo nabývací cena.
  * Uživatel dostane chybu s radou; nejde o vadu parseru (`knownUnsupported`).
  */
-const UNSUPPORTED_SECTIONS: Record<string, string> = {
-  'Corporate Actions': 'korporátní akce (split, spin-off, změna ISIN)',
-  Transfers: 'převody cenných papírů',
-  'Option Exercises, Assignments and Expirations': 'uplatnění a expirace opcí',
-  'Option Cash Settlements': 'peněžní vypořádání opcí',
-  'Grant Activity': 'přidělené zaměstnanecké akcie',
+const UNSUPPORTED_SECTIONS: Record<string, { what: string; why: string }> = {
+  'Corporate Actions': { what: 'korporátní akce (split, spin-off, změna ISIN)', why: FREE_TEXT_ONLY },
+  Transfers: {
+    what: 'převody cenných papírů',
+    why: 'protože u nich neuvádí datum a cenu původního nákupu',
+  },
+  'Option Exercises, Assignments and Expirations': {
+    what: 'uplatnění a expirace opcí',
+    why: FREE_TEXT_ONLY,
+  },
+  'Option Cash Settlements': { what: 'peněžní vypořádání opcí', why: FREE_TEXT_ONLY },
+  'Grant Activity': { what: 'přidělené zaměstnanecké akcie', why: FREE_TEXT_ONLY },
 };
 
 const USE_FLEX_INSTEAD =
@@ -193,7 +213,11 @@ export function parseIbkrActivityCsv(text: string): ImportResult {
     if (kind !== 'Data') return;
     const map = headers.get(section);
     if (!map) {
-      headerless.add(section);
+      // přehled, který stejně nečteme, hlavičku nepotřebuje: konsolidovaný výpis
+      // nese řádky „Change in NAV“ pod hlavičkou „Change in Combined NAV“
+      if (!INFORMATIONAL_SECTIONS.has(section) || CONTEXT_SECTIONS.has(section)) {
+        headerless.add(section);
+      }
       return;
     }
     const data = cells.slice(2);
@@ -560,9 +584,24 @@ export function parseIbkrActivityCsv(text: string): ImportResult {
     'Commission Adjustments',
     'Deposits & Withdrawals',
   ]);
+  const transfers = bySection('Transfers').filter((row) => !isTotalRow(row));
+  const internalTransfers = pairInternalTransfers(transfers);
+  for (const row of internalTransfers) {
+    // dvojice je jedna událost — ohlásí se u řádku, kterým kusy odešly
+    if (!readNumber(row.map.get(row.cells, 'Qty'))?.lt(0)) continue;
+    result.skipped.push({
+      line: row.line,
+      message: `Převod ${row.map.get(row.cells, 'Symbol')} mezi dvěma účty z tohohle výpisu — kusy ti zůstaly a datum i cena nákupu se nemění.`,
+    });
+  }
+
   const otherSections = new Map<string, { line: number; count: number }>();
   for (const row of rows) {
     if (HANDLED.has(row.section) || INFORMATIONAL_SECTIONS.has(row.section)) continue;
+    // součty převodů nic nenesou — leda by ve výpisu byly samotné
+    if (row.section === 'Transfers' && transfers.length > 0) {
+      if (isTotalRow(row) || internalTransfers.has(row)) continue;
+    }
     const entry = otherSections.get(row.section) ?? { line: row.line, count: 0 };
     entry.count += 1;
     otherSections.set(row.section, entry);
@@ -572,7 +611,7 @@ export function parseIbkrActivityCsv(text: string): ImportResult {
     if (known) {
       result.errors.push({
         line: entry.line,
-        message: `Výpis obsahuje ${known} (sekce „${section}“, řádků: ${entry.count}) — z Activity Statementu je nečteme, protože je popisuje jen volným textem. ${USE_FLEX_INSTEAD}`,
+        message: `Výpis obsahuje ${known.what} (sekce „${section}“, řádků: ${entry.count}) — z Activity Statementu je nečteme, ${known.why}. ${USE_FLEX_INSTEAD}`,
         knownUnsupported: true,
       });
     } else {
@@ -642,6 +681,57 @@ export function parseIbkrActivityCsv(text: string): ImportResult {
   }
 
   return result;
+}
+
+/* ── Transfers ───────────────────────────────────────────────────────────── */
+
+/**
+ * Převody mezi účty, které jsou OBA v tomhle výpisu (konsolidovaný výpis po
+ * přechodu na nový účet): tatáž událost je zapsaná dvakrát, jednou jako odchod
+ * a jednou jako příchod, a v součtu se s kusy nic nestalo (R-04i).
+ *
+ * Dvojice musí sedět doslova — titul, měna, den, opačný počet kusů a účty
+ * navzájem prohozené — a nesmí nést zisk ani peníze, protože pak by o pouhé
+ * přeložení nešlo. Cokoli, co protějšek nemá, zůstává převodem ven nebo
+ * dovnitř a skončí chybou.
+ */
+function pairInternalTransfers(transferRows: Row[]): Set<Row> {
+  // klíč místo hledání dvojice po jedné: je to cizí vstup a délku sekce neomezujeme
+  const events = new Map<string, { out: Row[]; in: Row[] }>();
+  for (const row of transferRows) {
+    const cell = (column: string): string => row.map.get(row.cells, column);
+    const account = cell('Account');
+    const otherAccount = cell('Xfer Account');
+    const quantity = readNumber(cell('Qty'));
+    if (account === '' || account === otherAccount || !quantity || quantity.isZero()) continue;
+    // přejmenovaný sloupec dá prázdný text a dva prázdné texty by se „shodly“
+    if (cell('Symbol') === '' || cell('Currency') === '' || !readDate(cell('Date'))) continue;
+    const settled = ['Realized P/L', 'Cash Amount'].every((column) => {
+      const amount = readNumber(cell(column).replace(/^--$/, ''));
+      return amount === null || amount?.isZero() === true;
+    });
+    if (!settled) continue;
+    const outgoing = quantity.lt(0);
+    const [sender, receiver] = outgoing ? [account, otherAccount] : [otherAccount, account];
+    const key = JSON.stringify([
+      assetCategoryOf(row),
+      cell('Currency'),
+      cell('Symbol'),
+      cell('Date'),
+      sender,
+      receiver,
+      quantity.abs().toString(),
+    ]);
+    const event = events.get(key) ?? { out: [], in: [] };
+    event[outgoing ? 'out' : 'in'].push(row);
+    events.set(key, event);
+  }
+  const paired = new Set<Row>();
+  for (const event of events.values()) {
+    const pairs = Math.min(event.out.length, event.in.length);
+    for (const row of [...event.out.slice(0, pairs), ...event.in.slice(0, pairs)]) paired.add(row);
+  }
+  return paired;
 }
 
 /* ── Trades ──────────────────────────────────────────────────────────────── */

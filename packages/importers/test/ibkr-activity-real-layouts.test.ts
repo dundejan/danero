@@ -520,4 +520,99 @@ Open Positions,Data,Summary,Stocks,USD,KO,40,1,58,2320,62,2480,160,
     // kusy přišly převodem, ne nákupem — o starší historii se nedá nic tvrdit
     expect(parsed.warnings).toEqual([]);
   });
+
+  /**
+   * Konsolidovaný výpis za rok, kdy klient přešel na nový účet: pozice jsou
+   * v Transfers dvakrát (odchod ze starého účtu, příchod na nový) a přehled
+   * „Change in NAV“ má hlavičku pod jiným názvem. Rozložení ze skutečného
+   * výpisu Lynxu (listopad 2026), tituly, účty a čísla jsou smyšlené.
+   */
+  const TRANSFERS_HEADER =
+    'Transfers,Header,Asset Category,Currency,Account,Symbol,Date,Type,Direction,Xfer Company,Xfer Account,Qty,Xfer Price,Market Value,Realized P/L,Cash Amount,Code\n';
+  const internalTransfer = `${TRANSFERS_HEADER}Transfers,Data,Stocks,USD,U7000002,KO,2024-05-15,Inter-Company,Out,--,U7000001,-60,--,"-3,720.00",0.00,0.00,
+Transfers,Data,Stocks,USD,U7000001,KO,2024-05-15,Inter-Company,In,--,U7000002,60,--,"3,720.00",0.00,0.00,
+Transfers,Data,Total,,,,,,,,,,,0,0,0,
+Transfers,Data,Total in CZK,,,,,,,,,,,-0,0,0,
+`;
+
+  it('převod mezi dvěma účty z téhož výpisu se přeskočí a historie se hlídá dál', () => {
+    const parsed = parseIbkrActivityCsv(
+      activityStatement(
+        `Change in Combined NAV,Header,Field Name,Field Value
+Change in NAV,Data,Starting Value,250000
+Change in NAV,Data,Ending Value,260000
+${internalTransfer}Disclaimer,Header,Text
+Disclaimer,Data,Smyšlený text
+`,
+        `Open Positions,Header,DataDiscriminator,Asset Category,Currency,Symbol,Quantity,Mult,Cost Price,Cost Basis,Close Price,Value,Unrealized P/L,Code
+Open Positions,Data,Summary,Stocks,USD,KO,60,1,58,3480,62,3720,240,
+`,
+      ),
+    );
+    expect(parsed.errors).toEqual([]);
+    expect(parsed.transactions).toEqual([]);
+    expect(parsed.skipped.map((issue) => issue.message)).toEqual([
+      'Převod KO mezi dvěma účty z tohohle výpisu — kusy ti zůstaly a datum i cena nákupu se nemění.',
+    ]);
+    // kusy jsou z doby před výpisem a převod to nezakryje
+    expect(parsed.warnings).toHaveLength(1);
+    expect(parsed.warnings[0]!.message).toContain('u titulu KO držíš');
+  });
+
+  it('převod bez přesného protějšku zůstane chybou (R-04i)', () => {
+    const out = (account: string, other: string, qty: string, date = '2024-05-15'): string =>
+      `Transfers,Data,Stocks,USD,${account},KO,${date},Inter-Company,${qty.startsWith('-') ? 'Out' : 'In'},--,${other},${qty},--,0.00,0.00,0.00,\n`;
+    const unsettled = [
+      // jen jedna strana: kusy odešly na účet, který ve výpisu není
+      out('U7000002', 'U7000009', '-60'),
+      // jiný počet kusů, jiný den, jiný protiúčet
+      out('U7000002', 'U7000001', '-60') + out('U7000001', 'U7000002', '50'),
+      out('U7000002', 'U7000001', '-60') + out('U7000001', 'U7000002', '60', '2024-05-16'),
+      out('U7000002', 'U7000001', '-60') + out('U7000001', 'U7000003', '60'),
+      // dva odchody a jediný příchod
+      out('U7000002', 'U7000001', '-60') +
+        out('U7000002', 'U7000001', '-60') +
+        out('U7000001', 'U7000002', '60'),
+    ];
+    for (const rows of unsettled) {
+      const parsed = parseIbkrActivityCsv(activityStatement(TRANSFERS_HEADER + rows));
+      expect(parsed.errors.map((error) => error.knownUnsupported)).toEqual([true]);
+      expect(parsed.errors[0]!.message).toContain('převody cenných papírů');
+      expect(parsed.errors[0]!.message).toContain('neuvádí datum a cenu původního nákupu');
+    }
+  });
+
+  it('dvojice převodů se nespáruje bez titulu, bez data, se ziskem ani s penězi', () => {
+    const variants = [
+      // přejmenovaný sloupec: prázdné hodnoty by se jinak „shodly“
+      internalTransfer.replace(',Symbol,', ',Description,'),
+      internalTransfer.replace(',Date,', ',When,'),
+      internalTransfer.replaceAll(',0.00,0.00,', ',240.00,0.00,'),
+      internalTransfer.replaceAll(',0.00,0.00,', ',0.00,3720.00,'),
+    ];
+    for (const sections of variants) {
+      const parsed = parseIbkrActivityCsv(activityStatement(sections));
+      expect(parsed.skipped).toEqual([]);
+      // počítají se převody, ne součtové řádky pod nimi
+      expect(parsed.errors[0]!.message).toContain('(sekce „Transfers“, řádků: 2)');
+    }
+  });
+
+  it('sekce převodů jen se součty se nezamlčí', () => {
+    const parsed = parseIbkrActivityCsv(
+      activityStatement(`${TRANSFERS_HEADER}Transfers,Data,Total,,,,,,,,,,,2400,0,0,\n`),
+    );
+    expect(parsed.errors).toHaveLength(1);
+  });
+
+  it('sekce s pohyby nebo pozicemi bez hlavičky je dál chyba', () => {
+    const headerless = [
+      'Dividends,Data,USD,2024-04-02,KO(US1912161007) Cash Dividend,10\n',
+      'Open Positions,Data,Summary,Stocks,USD,KO,60,1,58,3480,62,3720,240,\n',
+    ];
+    for (const row of headerless) {
+      const parsed = parseIbkrActivityCsv(activityStatement(row));
+      expect(parsed.errors[0]!.message).toContain(`Sekce „${row.split(',')[0]}“ nemá ve výpisu hlavičku`);
+    }
+  });
 });
