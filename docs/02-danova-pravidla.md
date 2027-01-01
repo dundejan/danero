@@ -548,6 +548,15 @@ Neúčtující FO volí pro celé zdaňovací období **jednu** soustavu (nelze 
   nulu) nemá v zákoně oporu u skutečné dividendy, a proto přepínač není.
   Do 8. 11. 2026 parser reinvestici četl jako zápornou dividendu a výplatu
   tiše vynuloval. **Jistota střední.**
+  **Když broker hodnotu neuvede** (Trading 212 „Scrip stock dividends“: jen
+  kusy, cena i částka nulové), řádek se nezaúčtuje a skončí chybou s návodem.
+  Nepeněžní příjem se oceňuje podle předpisu o oceňování majetku (§ 3 odst. 3
+  písm. a) ZDP), u kotované akcie tedy cenou na burze v den připsání, a tu
+  z výpisu neznáme. Uživatel doplní přes šablonu dva řádky: DIVIDEND v té
+  hodnotě (se sraženou daní navíc, ví-li o ní — R-07b chce brutto) a BUY
+  týchž kusů za tutéž cenu, tedy totéž, co Degiro zapisuje samo. Nákup za
+  nulu (jako u spin-offu, R-04f) by kusy dorovnal, ale příjem podle § 8 by
+  zmizel z přiznání i z limitů bez jediného slova.
 
 ## R-08 Paušální daň (§ 2a, § 7a) — klíčová funkce Danero
 

@@ -194,6 +194,7 @@ Mapování `Action` → kanonický typ:
 | `Deposit` / `Withdrawal` | DEPOSIT / WITHDRAWAL | evidence, engine je ignoruje |
 | `Stock split close` + `Stock split open` | CORPORATE_ACTION SPLIT | párové řádky (stejný ISIN a den); poměr = nové kusy / staré kusy → zachování data nabytí (R-04a). Nespárovaný řádek → error |
 | `Spin off` | BUY s cenou 0 | příjem nových kusů dceřiného ISIN; nabývací cena 0 a nová lhůta testu (R-04f, konzervativně) + varování |
+| `Scrip stock dividends` | error s návodem | dividenda v akciích; export nese jen kusy, ne hodnotu, a ta je příjmem podle § 8 → doplnit šablonou DIVIDEND + BUY (R-07l) |
 | `Card debit` / `Card credit` / `Spending cashback` | přeskočeno | platby kartou T212 — mimo daňový výpočet CP |
 | `Currency conversion` | přeskočeno | pro výpočet není potřeba |
 | jiné | error řádek | nahlásit, doplníme podporu |

@@ -41,6 +41,7 @@ type RowKind =
   | { kind: 'SPINOFF' }
   | { kind: 'SKIP'; reason: string }
   | { kind: 'SHARE_MOVEMENT'; guidance: string }
+  | { kind: 'SCRIP_DIVIDEND' }
   | { kind: 'UNKNOWN' };
 
 /**
@@ -131,6 +132,9 @@ function classifyAction(action: string): RowKind {
     return { kind: 'SHARE_MOVEMENT', guidance: SHARE_MOVEMENT_GUIDANCE.transferIn };
   if (normalized === 'transfer out')
     return { kind: 'SHARE_MOVEMENT', guidance: SHARE_MOVEMENT_GUIDANCE.transferOut };
+  // „Scrip stock dividends“ — jen na začátku, ať se nedotkne „Dividend (…)“
+  if (normalized.startsWith('scrip') && normalized.includes('dividend'))
+    return { kind: 'SCRIP_DIVIDEND' };
   if (normalized.includes('spin off') || normalized.includes('spin-off'))
     return { kind: 'SPINOFF' };
   // vratka („Card refund“) je tentýž pohyb peněz jako platba, jen opačným směrem
@@ -575,6 +579,49 @@ export function parseTrading212Csv(text: string): ImportResult {
           result.errors.push({
             line,
             message: `${action}: ${classified.guidance}`,
+            raw: row.join(','),
+            knownUnsupported: true,
+          });
+          return;
+        }
+        case 'SCRIP_DIVIDEND': {
+          // R-07l: dividenda v akciích je příjem § 8 v hodnotě připsaných kusů,
+          // a tu export neuvádí. Nákup za nulu (jako u spin-offu) by kusy
+          // dorovnal, ale příjem by z přiznání i z limitů tiše zmizel.
+          const isin = map.get(row, 'ISIN');
+          const ticker = map.get(row, 'Ticker');
+          const shares = cleanNumber(map.get(row, 'No. of shares'));
+          // Známe jen tvar s kusy a bez peněz (cena „0E-10“, Total „0.00“, bez
+          // srážky). Kdyby export hodnotu uvedl, šel by řádek zaúčtovat celý.
+          const money = [
+            cleanNumber(map.get(row, 'Price / share')),
+            cleanNumber(amounts.amount(row, 'Total')),
+            cleanNumber(map.get(row, 'Withholding tax')),
+          ];
+          if (
+            isin === '' ||
+            shares === '' ||
+            isZeroAmount(shares) ||
+            money.some((value) => value !== '' && !isZeroAmount(value))
+          ) {
+            result.errors.push({
+              line,
+              message: `${action}: dividenda v akciích v podobě, kterou ještě neznáme — nahlaš nám ho, doplníme podporu.`,
+              raw: row.join(','),
+              unknownRow: true,
+            });
+            return;
+          }
+          // Titul s ISIN (šablona ho chce), den i kusy patří do hlášky:
+          // u napojeného účtu uživatel soubor nemá a číslo řádku mu nic neřekne. Historie importů ukládá
+          // jen 500 znaků, delší text by přišel o konec s návodem.
+          result.errors.push({
+            line,
+            message:
+              `${action}: ${ticker ? `${ticker} (${isin})` : isin}, ${date}, ${new Decimal(shares).toString()} ks. ` +
+              'Dividenda v akciích se daní jako peněžní, ale Trading 212 neuvádí její hodnotu, takže ji nezaúčtujeme a příjem i kusy v evidenci chybí. ' +
+              'Doplň přes univerzální šablonu k tomuhle dni DIVIDEND (kusy × cena akcie ten den) a BUY týchž kusů za tu cenu. ' +
+              'Víš-li o sražené dani, přičti ji k dividendě a zapiš i do withholding_tax.',
             raw: row.join(','),
             knownUnsupported: true,
           });

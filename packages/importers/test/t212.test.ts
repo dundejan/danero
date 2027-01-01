@@ -929,6 +929,57 @@ describe('Trading 212: brutto dividendy = kusy × čistá částka na kus + srá
 });
 
 /**
+ * Dividenda vyplacená v akciích (R-07l). Tvar řádku je ze skutečného exportu
+ * (prosinec 2026): kusy, cena `0E-10` a `Total` `0.00`, hodnota nikde. Titul,
+ * kusy, časy a id jsou smyšlené.
+ */
+describe('Trading 212: dividenda vyplacená v akciích', () => {
+  const scrip = (
+    cells: { action?: string; shares?: string; price?: string; total?: string; tax?: string } = {},
+  ) => {
+    const { action = 'Scrip stock dividends', shares = '0.2500000000' } = cells;
+    const { price = '0E-10', total = '0.00', tax = '' } = cells;
+    return parseRow2026(
+      `${action},2026-06-07 11:20:30+00:00,US0000000001,AAA,Alfa Inc,,EOF9000000010,${shares},${price},EUR,,,,${total},CZK,${tax},${tax && 'EUR'},,,,,,,,`,
+    );
+  };
+
+  it('nezaúčtuje se za nulu a hláška řekne, jak ji doplnit', () => {
+    const result = scrip();
+    // BUY za nulu by dorovnal kusy, ale zamlčel příjem podle § 8
+    expect(result.transactions).toEqual([]);
+    expect(result.errors).toHaveLength(1);
+    const [error] = result.errors;
+    // u napojeného účtu uživatel soubor nemá — titul, den a kusy musí být v textu
+    expect(error!.message.startsWith('Scrip stock dividends: AAA (US0000000001), 2026-06-07, 0.25 ks.')).toBe(true);
+    expect(error!.message).toContain('univerzální šablonu');
+    expect(error!.message).toContain('DIVIDEND (kusy × cena akcie ten den)');
+    expect(error!.message).toContain('BUY týchž kusů');
+    expect(error!.message).toContain('withholding_tax');
+    // historie importů ukládá 500 znaků; rezerva na delší ticker a zlomek kusu
+    expect(error!.message.length).toBeLessThan(480);
+    // typ známe, takže se výpis neschovává jako nepřečtený
+    expect(error!.knownUnsupported).toBe(true);
+    expect(error!.unknownRow).toBeUndefined();
+  });
+
+  it('řádek s hodnotou, srážkou nebo bez kusů ještě neznáme — výpis si necháme', () => {
+    const unfamiliar = [{ price: '12.50' }, { total: '75.00' }, { tax: '1.35' }, { shares: '' }];
+    for (const cells of unfamiliar) {
+      const result = scrip(cells);
+      expect(result.transactions).toEqual([]);
+      expect(result.errors.map((e) => [e.unknownRow, e.knownUnsupported])).toEqual([[true, undefined]]);
+    }
+  });
+
+  it('jiný typ začínající na Scrip není dividenda', () => {
+    const result = scrip({ action: 'Scrip issue' });
+    expect(result.errors.map((e) => e.unknownRow)).toEqual([true]);
+    expect(result.errors[0]!.message).toContain('Neznámý typ transakce');
+  });
+});
+
+/**
  * Převzetí placené akciemi kupujícího exportuje T212 jako `Market sell`
  * s cenou `0E-10` a `Total` `0.00`; nové kusy přijdou řádkem `Stock
  * distribution`. Tvar popisují dva na sobě nezávislé nástroje nad skutečnými
