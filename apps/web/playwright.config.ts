@@ -91,6 +91,10 @@ export default defineConfig({
         // e-maily do souboru místo odeslání — testy z nich berou ověřovací
         // odkaz, takže procházejí skutečný tok potvrzení e-mailu (viz helpers.ts)
         DANERO_EMAIL_LOG: EMAIL_LOG,
+        // „Dnešek“ aplikace (lib/clock.ts) stojí: scénáře mají obchody z roku 2026
+        // a čekají je v běžném roce. Bez toho v CI 1. 1. 2027 čtyři spadly.
+        // Přechod roku hlídá test/year-rollover.test.ts.
+        DANERO_NOW: '2026-12-28T10:00:00.000Z',
         T212_API_BASE_URL: `http://localhost:${MOCK_PORT}/api/v0`,
         // dost pomalu, aby UI polling (3 s) stihl zachytit průběh po letech
         T212_POLL_INTERVAL_MS: '1500',

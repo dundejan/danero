@@ -61,7 +61,10 @@ const server = createServer(async (req, res) => {
   if (path === '/flex/GetStatement') {
     // E2E vrací výpis hned — poll cestu (1019) pokrývají unit testy
     res.writeHead(200, { 'content-type': 'text/xml' });
-    return res.end(IBKR_FLEX_XML);
+    // skutečný výpis sahá do dneška; s pevným koncem by kontrola pozic od února
+    // dalšího roku hlásila díru v historii
+    const today = new Date().toISOString().slice(0, 10).replaceAll('-', '');
+    return res.end(IBKR_FLEX_XML.replace(/toDate="\d+"/, `toDate="${today}"`));
   }
 
   // ── Trading212 ───────────────────────────────────────────────────────────

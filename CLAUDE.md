@@ -508,6 +508,12 @@ Reálná anonymizovaná data Jana: `packages/importers/test/fixtures/real/*.csv`
   a test spadne na čekání na `/vitejte` — samostatně puštěný přitom projde.
   Novou adresu si před commitem vyhledej v celém `e2e/` (12. 10. 2026 kolidovaly
   dvě naráz, jedna s jiným specem).
+- **E2E jedou s pevným „dneškem“** (`DANERO_NOW` v `playwright.config.ts`).
+  Scénáře mají obchody z roku 2026 a čekají je v běžném roce; 1. 1. 2027 jich
+  proto v CI pět spadlo při první změně po Novém roce, která s tím neměla nic
+  společného. Kdo posune data ve scénářích, posune i tenhle den. A opakování
+  spadlého scénáře v CI (`retries: 1`) neuspěje nikdy: registruje tutéž
+  adresu podruhé a skončí čekáním na `/vitejte` — příčinu hledej v prvním pokusu.
 - **Systémový čas na tomhle stroji skáče zpět.** WSL si hodiny seřizuje
   skokem: dvakrát po 0,6 s každou půlminutu (změřeno 12. 10. 2026 na stroji
   i v kontejneru, `Date.now()` proti `performance.now()`). Cokoli měří stáří
