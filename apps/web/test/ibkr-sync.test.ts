@@ -127,4 +127,40 @@ describe('IBKR sync job (mock Flex, in-memory PGlite)', () => {
       expect(account.lastSyncedAt).toBeNull();
     },
   );
+
+  /**
+   * Flex výpis končí posledním uzavřeným obchodním dnem, takže nový rok v něm
+   * první dny ledna být nemůže (1. 1. 2027: každý napojený účet dostal místo
+   * „pozice sedí“ hlášku, že z roku 2027 nemáme ani jednu transakci).
+   */
+  it.each([
+    ['2027-01-01T08:00:00Z', 'ok'],
+    ['2027-01-05T08:00:00Z', 'ok'],
+    // tady už by nový rok ve výpisu být měl — Flex Query má nejspíš pevné období
+    ['2027-02-15T08:00:00Z', 'incomplete'],
+  ])(
+    'výpis do konce roku 2026 stažený %s: kontrola pozic %s',
+    { timeout: 30_000 },
+    async (now, status) => {
+      const db = await createPgliteDb();
+      const accountId = await setupIbkrAccount(db);
+      const job = await enqueueSyncJob(db, 'u1', accountId, 'ibkr-sync');
+      await processJob(db, job.id, {
+        fetchImpl: makeIbkrMockFetch().fetchImpl,
+        now: new Date(now),
+        pollIntervalMs: 5,
+      });
+
+      const account = (
+        await db.select().from(brokerAccounts).where(eq(brokerAccounts.id, accountId))
+      )[0]!;
+      expect(account.lastSyncStatus).toBe(status);
+      const reconciliation = account.lastReconciliation as {
+        coverage: { missingYears: number[]; syncedYears: number[] };
+      };
+      expect(reconciliation.coverage.missingYears).toEqual(status === 'ok' ? [] : [2027]);
+      // rok, který výpis nepokrývá, se nesmí zapamatovat jako ověřený
+      expect(reconciliation.coverage.syncedYears).toEqual([2024, 2025, 2026]);
+    },
+  );
 });

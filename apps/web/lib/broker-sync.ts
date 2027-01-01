@@ -243,6 +243,8 @@ export async function reconcileBrokerPositions(
      * začátek jeho nabídky, takže starší historie existovat nemůže.
      */
     checkedFromYear?: number | null;
+    /** Poslední den výpisu, pokud ho broker uvádí (IBKR) — viz `lastExpectedYear`. */
+    coveredUntil?: string | null;
   } = {},
 ): Promise<StoredReconciliation> {
   const unmatchedTickers = scope.unmatchedTickers ?? [];
@@ -265,7 +267,7 @@ export async function reconcileBrokerPositions(
     txs.map(dateOf),
     syncedYears,
     warnings,
-    atDate,
+    lastExpectedYear(atDate, scope.coveredUntil ?? null),
     scope.checkedFromYear ?? null,
   );
   return {
@@ -303,12 +305,30 @@ export function previouslyVerifiedYears(account: BrokerAccountRow): number[] {
   return stored?.coverage?.syncedYears ?? [];
 }
 
+/** O kolik dní smí být výpis pozadu, aby pořád platil za dnešní (svátky a víkend). */
+const STATEMENT_LAG_DAYS = 7;
+
+/**
+ * Poslední rok, ze kterého už data čekáme. Flex výpis IBKR končí posledním
+ * uzavřeným obchodním dnem, takže první dny ledna v něm nový rok být nemůže
+ * a „z roku 2027 nemáme ani jednu transakci“ by byl planý poplach. Výpis
+ * pozadu o víc než pár dní (pevné období ve Flex Query) tuhle úlevu nemá.
+ */
+function lastExpectedYear(atDate: string, coveredUntil: string | null): number {
+  const currentYear = Number(atDate.slice(0, 4));
+  if (coveredUntil === null) return currentYear;
+  const lagDays = (Date.parse(atDate) - Date.parse(coveredUntil)) / 86_400_000;
+  return lagDays <= STATEMENT_LAG_DAYS
+    ? Math.min(currentYear, Number(coveredUntil.slice(0, 4)))
+    : currentYear;
+}
+
 /** Rozsah historie + díry v ní: co rekonciliace o úplnosti dat opravdu ví. */
 function buildCoverage(
   dates: string[],
   syncedYears: number[],
   warnings: WarningCollector,
-  atDate: string,
+  lastExpected: number,
   checkedFromYear: number | null,
 ): ReconciliationCoverage {
   const years = dates.map((date) => Number(date.slice(0, 4))).filter(Number.isFinite);
@@ -320,7 +340,7 @@ function buildCoverage(
   // prázdný“ — je to díra v historii a časový test i FIFO na ní stojí
   const missingYears: number[] = [];
   if (firstYear !== null) {
-    for (let year = firstYear; year <= Number(atDate.slice(0, 4)); year += 1) {
+    for (let year = firstYear; year <= lastExpected; year += 1) {
       if (!withData.has(year) && !verified.has(year)) missingYears.push(year);
     }
   }

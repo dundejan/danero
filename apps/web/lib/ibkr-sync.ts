@@ -152,6 +152,7 @@ export async function syncIbkr(
         now.toISOString().slice(0, 10),
         {
           syncedYears: verifiedYears,
+          coveredUntil: parsed.coveredUntil,
           // Flex Query pokrývá typicky posledních 365 dní — starší roky si
           // uživatel nahrává sám, takže nikdy netvrdíme, že je historie celá
           ...(verifiedYears.length > 0 ? { checkedFromYear: Math.min(...verifiedYears) } : {}),

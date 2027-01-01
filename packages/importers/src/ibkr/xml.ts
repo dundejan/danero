@@ -37,6 +37,8 @@ export interface IbkrParseOutcome extends ImportResult {
    * v historii a kontrola pozic to musí říct (B-6).
    */
   coveredYears: number[];
+  /** Poslední den, který výpis pokrývá (nejpozdější toDate); `null` = neuvádí ho. */
+  coveredUntil: string | null;
   /** Události, které výpis ruší — viz `ImportResult.retracted`. */
   retracted: RetractedEvent[];
 }
@@ -289,6 +291,7 @@ export function parseIbkrFlexXml(text: string): IbkrParseOutcome {
     openPositions: [],
     accountIds: [],
     coveredYears: [],
+    coveredUntil: null,
     retracted: [],
   };
 
@@ -374,6 +377,10 @@ export function parseIbkrFlexXml(text: string): IbkrParseOutcome {
     if (accountId && !result.accountIds.includes(accountId)) result.accountIds.push(accountId);
     for (const year of statementYears(statement)) {
       if (!result.coveredYears.includes(year)) result.coveredYears.push(year);
+    }
+    const until = toIsoDate(String(statement.toDate ?? statement.periodEnd ?? ''));
+    if (until && (result.coveredUntil === null || until > result.coveredUntil)) {
+      result.coveredUntil = until;
     }
 
     processTrades(statement, accountId, result, () => (line += 1), push);
